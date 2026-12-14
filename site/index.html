@@ -125,6 +125,20 @@ header.scrolled{background:rgba(14,17,22,.85);-webkit-backdrop-filter:blur(14px)
 .trust{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.2rem}
 .trust span{font:500 .72rem/1 var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);
   background:rgba(14,17,22,.5);border:1px solid rgba(255,255,255,.16);border-radius:50px;padding:.5rem .85rem;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+/* étalonnage cinéma : vignette chaude + grain de film */
+.hero3d-grade{position:absolute;inset:0;z-index:1;pointer-events:none;
+  background:radial-gradient(125% 85% at 50% 40%,transparent 36%,rgba(9,6,2,.42) 82%,rgba(5,3,1,.62) 100%),linear-gradient(0deg,rgba(255,138,28,.06),rgba(255,176,32,.025) 55%,transparent)}
+.hero3d-grade::after{content:'';position:absolute;inset:-40%;opacity:.06;mix-blend-mode:overlay;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  animation:grain 1.1s steps(3) infinite}
+@keyframes grain{0%{transform:translate(0,0)}33%{transform:translate(-3%,2%)}66%{transform:translate(2%,-2%)}100%{transform:translate(0,0)}}
+/* légendes éditoriales synchronisées au vol de caméra */
+.hero-caps{position:absolute;inset:0;z-index:2;max-width:1080px;margin:0 auto;pointer-events:none}
+.hero-cap{position:absolute;bottom:clamp(4.4rem,13vh,7.5rem);left:clamp(1.1rem,4vw,2rem);right:clamp(1.1rem,4vw,2rem);opacity:0;will-change:opacity,transform}
+.hc-k{display:block;font:600 .72rem/1 var(--body);letter-spacing:.26em;text-transform:uppercase;color:var(--accent);margin-bottom:.75rem;text-shadow:0 2px 16px rgba(0,0,0,.85)}
+.hc-t{display:block;font:800 clamp(2.4rem,7vw,5.2rem)/.98 var(--display);color:#fff;max-width:15ch;text-shadow:0 5px 38px rgba(0,0,0,.9)}
+.hc-t em{font-style:normal;color:var(--accent)}
+@media (prefers-reduced-motion:reduce){.hero3d-grade::after{animation:none}}
 
 /* ===== HÉROS STATIQUE (mobile / repli) ===== */
 .hero-static{display:none;padding:6rem 0 2rem}
@@ -186,6 +200,12 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         <span>Stage 1 · 2 · 3</span><span>CLIP · ODIS · Diagbox</span><span>FAP · EGR · AdBlue</span><span>Sur place à Carvin</span>
       </div>
     </div>
+    <div class="hero-caps" aria-hidden="true">
+      <div class="hero-cap" data-a="0.26" data-b="0.47"><span class="hc-k">01 — Diagnostic</span><span class="hc-t">Branchez, je <em>prends la main</em>.</span></div>
+      <div class="hero-cap" data-a="0.51" data-b="0.71"><span class="hc-k">02 — Reprogrammation</span><span class="hc-t">Puissance <em>Stage 1·2·3</em>.</span></div>
+      <div class="hero-cap" data-a="0.75" data-b="0.99"><span class="hc-k">03 — Dépollution</span><span class="hc-t">FAP · EGR · <em>AdBlue</em>.</span></div>
+    </div>
+    <div class="hero3d-grade" aria-hidden="true"></div>
     <div class="hero-cue" aria-hidden="true">Défilez pour explorer</div>
   </div>
 </section>
@@ -316,6 +336,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 (function(){
   var cv=document.getElementById('heroCanvas'),hero=document.getElementById('hero3d'),copy=document.getElementById('heroCopy');
   if(!cv||!hero)return;
+  var caps=[].slice.call(hero.querySelectorAll('.hero-cap')),cue=hero.querySelector('.hero-cue');
   var reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
   var smallOrTouch=matchMedia('(max-width:760px)').matches||matchMedia('(pointer:coarse)').matches;
   function fallback(){document.documentElement.classList.add('static-hero');}
@@ -367,8 +388,15 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     prog+=(tp-prog)*.07;smx+=(mx-smx)*.05;smy+=(my-smy)*.05;
     C.position.set(smx*1.4,-smy*0.9,7-prog*13);     /* vol vers l'avant à travers les voitures, dernière voiture cadrée en fin */
     C.lookAt(smx*0.7,-smy*0.5,C.position.z-6);
+    C.rotation.z=Math.sin(prog*Math.PI)*0.022+smx*0.015;   /* léger roulis de travelling */
     dust.rotation.y+=0.0006;
-    if(copy)copy.style.opacity=String(Math.max(0,1-prog*2.4));
+    if(copy)copy.style.opacity=String(Math.max(0,1-prog*4));
+    /* légendes éditoriales synchronisées (fondu smoothstep par fenêtre de scroll) */
+    for(var ci=0;ci<caps.length;ci++){var el=caps[ci];
+      var a=+el.getAttribute('data-a'),b=+el.getAttribute('data-b'),mid=(a+b)/2,half=(b-a)/2;
+      var o=Math.max(0,1-Math.abs(prog-mid)/half);o=o*o*(3-2*o);
+      el.style.opacity=o.toFixed(3);el.style.transform='translateY('+((1-o)*28).toFixed(1)+'px)';}
+    if(cue)cue.style.opacity=String(Math.max(0,1-prog*4));
     R.render(S,C);
   }
   loop();
