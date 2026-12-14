@@ -71,6 +71,26 @@ Pour un clavier ou une souris en cours d'utilisation, faites un clic droit puis 
    un nouveau périphérique USB.
 4. Pour le rendre, sélectionnez-le en bas, puis cliquez sur **Déconnecter**.
 
+### Qualité de connexion (diagnostic à distance)
+
+Le cadre **Qualité de connexion** mesure en continu le délai vers le PC sélectionné et vers chaque
+PC dont vous utilisez un USB. La mesure porte sur le port USB/IP réel (TCP 3240) :
+
+| Indicateur | Délai | Conseil |
+|---|---|---|
+| 🟢 Excellente | moins de 40 ms | Diagnostic OK |
+| 🟢 Bonne | 40 à 80 ms | Diagnostic OK |
+| 🟠 Moyenne | 80 à 150 ms, ou délai irrégulier | Lecture des défauts et données en direct ; évitez le codage |
+| 🔴 Mauvaise | plus de 150 ms, très irrégulier ou pertes | Risque de coupure : diagnostic déconseillé |
+| ⚪ Injoignable | pas de réponse | Vérifiez Radmin, usbipd-win et le pare-feu |
+
+Le logiciel demande une confirmation avant de connecter un USB sur une connexion mauvaise. Si la
+connexion se dégrade pendant l'utilisation, un avertissement s'affiche dans le journal.
+
+> ⚠️ **Ne programmez ou ne flashez jamais un calculateur à travers une connexion à distance**,
+> quelle que soit la qualité affichée : une coupure pendant l'écriture peut le rendre inutilisable.
+> Si le délai est mauvais, vérifiez dans Radmin VPN que la connexion est **directe** et non relayée.
+
 Si **Reconnexion auto** est coché, le périphérique est reconnecté automatiquement quand la
 connexion Radmin revient, ou au prochain lancement du logiciel.
 

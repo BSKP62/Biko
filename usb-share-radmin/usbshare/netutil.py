@@ -2,6 +2,9 @@
 
 import ipaddress
 import socket
+import statistics
+import time
+from dataclasses import dataclass
 
 # Radmin VPN attribue des adresses dans 26.0.0.0/8.
 RADMIN_NETWORK = ipaddress.ip_network("26.0.0.0/8")
@@ -74,3 +77,76 @@ def valid_host(host: str) -> bool:
     # nom d'hôte simple
     return all(part and len(part) <= 63 and part.replace("-", "").isalnum()
                for part in host.split("."))
+
+
+# --------------------------------------------------------------------------- #
+#  Qualité de connexion (pour le diagnostic à distance)
+# --------------------------------------------------------------------------- #
+
+@dataclass
+class Quality:
+    level: int          # 0 injoignable, 1 mauvaise, 2 moyenne, 3 bonne, 4 excellente
+    label: str
+    color: str
+    advice: str
+    median_ms: float = 0.0
+    jitter_ms: float = 0.0
+    loss_pct: float = 0.0
+
+    @property
+    def short(self) -> str:
+        if self.level == 0:
+            return "—"
+        return f"{self.median_ms:.0f} ms"
+
+    @property
+    def detail(self) -> str:
+        if self.level == 0:
+            return "Aucune réponse du port USB/IP (3240)."
+        return (f"Délai {self.median_ms:.0f} ms  ·  variation {self.jitter_ms:.0f} ms  ·  "
+                f"pertes {self.loss_pct:.0f} %")
+
+
+GREEN, ORANGE, RED, GREY = "#1b7f3b", "#d17a00", "#c62828", "#757575"
+
+
+def rate_quality(samples_ms: list, attempts: int) -> Quality:
+    """Classe une série de mesures (en ms ; les échecs ne figurent pas dans la liste)."""
+    if not samples_ms:
+        return Quality(0, "Injoignable", GREY,
+                       "L'autre PC ne répond pas : vérifiez Radmin VPN, usbipd-win et le pare-feu.")
+    med = statistics.median(samples_ms)
+    jitter = max(samples_ms) - min(samples_ms) if len(samples_ms) > 1 else 0.0
+    loss = 100.0 * (attempts - len(samples_ms)) / attempts
+    if loss > 0 or med >= 150 or jitter >= 60:
+        q = Quality(1, "Mauvaise", RED,
+                    "Risque de coupure : diagnostic déconseillé. Ne lancez aucun codage ni "
+                    "programmation. Vérifiez que Radmin est en connexion directe (pas relais).")
+    elif med >= 80 or jitter >= 30:
+        q = Quality(2, "Moyenne", ORANGE,
+                    "Lecture des défauts et données en direct possibles. Évitez le codage ; "
+                    "jamais de programmation de calculateur.")
+    elif med >= 40:
+        q = Quality(3, "Bonne", GREEN,
+                    "Diagnostic OK. La programmation de calculateur reste déconseillée à distance.")
+    else:
+        q = Quality(4, "Excellente", GREEN,
+                    "Diagnostic OK. La programmation de calculateur reste déconseillée à distance.")
+    q.median_ms, q.jitter_ms, q.loss_pct = med, jitter, loss
+    return q
+
+
+def measure_quality(host: str, port: int, attempts: int = 5,
+                    timeout: float = 2.0, pause: float = 0.15) -> Quality:
+    """Mesure le délai d'ouverture de connexion TCP (≈ un aller-retour réseau)."""
+    samples = []
+    for i in range(attempts):
+        start = time.perf_counter()
+        try:
+            with socket.create_connection((host, port), timeout=timeout):
+                samples.append((time.perf_counter() - start) * 1000.0)
+        except OSError:
+            pass
+        if i < attempts - 1:
+            time.sleep(pause)
+    return rate_quality(samples, attempts)

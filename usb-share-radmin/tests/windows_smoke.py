@@ -55,6 +55,8 @@ check("Règle pare-feu présente", lambda: "USB Share Radmin" in backend.run(
     or (_ for _ in ()).throw(RuntimeError("règle introuvable")))
 check("Service usbipd joignable (TCP 3240)", lambda: netutil.tcp_check("127.0.0.1", 3240)
       or (_ for _ in ()).throw(RuntimeError("port 3240 fermé")))
+check("Qualité de connexion vers usbipd local", lambda: (lambda q: f"{q.label} - {q.detail}")(
+    netutil.measure_quality("127.0.0.1", 3240)))
 check("Client -> usbip list -r 127.0.0.1 (brut)", lambda: backend.run(
     [client.tool, "list", "-r", "127.0.0.1"], timeout=20)[1].replace("\n", " | "), required=False)
 check("Client -> liste distante analysée", lambda: client.list_remote("127.0.0.1"), required=False)

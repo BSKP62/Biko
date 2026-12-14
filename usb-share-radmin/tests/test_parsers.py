@@ -91,6 +91,30 @@ class ParserTests(unittest.TestCase):
         self.assertFalse(netutil.valid_host(""))
 
 
+class QualityTests(unittest.TestCase):
+    def test_levels(self):
+        r = netutil.rate_quality
+        self.assertEqual(r([], 5).level, 0)
+        self.assertEqual(r([20, 22, 21, 25, 23], 5).label, "Excellente")
+        self.assertEqual(r([50, 55, 52, 51, 60], 5).label, "Bonne")
+        self.assertEqual(r([90, 95, 92, 91, 99], 5).label, "Moyenne")
+        self.assertEqual(r([20, 25, 60, 22, 21], 5).label, "Moyenne")      # variation 40 ms
+        self.assertEqual(r([20, 22, 21, 25], 5).label, "Mauvaise")         # 1 perte sur 5
+        self.assertEqual(r([200, 210, 190, 205, 195], 5).label, "Mauvaise")
+        q = r([30, 32, 31], 4)
+        self.assertEqual(q.loss_pct, 25.0)
+        self.assertIn("31 ms", q.detail)
+
+    def test_measure_local(self):
+        import socket as s
+        srv = s.socket(); srv.bind(("127.0.0.1", 0)); srv.listen(10)
+        port = srv.getsockname()[1]
+        q = netutil.measure_quality("127.0.0.1", port, attempts=3, pause=0)
+        srv.close()
+        self.assertGreaterEqual(q.level, 3)
+        self.assertEqual(netutil.measure_quality("127.0.0.1", port, attempts=2, timeout=0.5, pause=0).level, 0)
+
+
 class DiscoveryTests(unittest.TestCase):
     def test_announce_roundtrip(self):
         import json

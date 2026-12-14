@@ -29,6 +29,7 @@ class App:
         self.current_host = None
         self._lock = threading.Lock()
         self._reconnecting = set()
+        self.quality = {}             # hôte -> netutil.Quality
 
         root.title(f"{APP_NAME} {__version__}")
         root.geometry("1040x660")
@@ -47,6 +48,7 @@ class App:
         self.root.after(200, self._initial_load)
         self.root.after(3000, self._tick_peers)
         threading.Thread(target=self._reconnect_loop, daemon=True).start()
+        threading.Thread(target=self._quality_loop, daemon=True).start()
         root.protocol("WM_DELETE_WINDOW", self._on_close)
 
     # ================================================================== #
@@ -158,8 +160,8 @@ class App:
         upper.add(right, weight=3)
 
         frame, self.tree_peers = self._tree(
-            left, [("name", "Nom"), ("ip", "IP"), ("n", "USB"), ("src", "Source")],
-            [140, 110, 40, 80], height=7)
+            left, [("name", "Nom"), ("ip", "IP"), ("n", "USB"), ("ping", "Délai"), ("src", "Source")],
+            [130, 105, 40, 60, 60], height=6)
         frame.pack(fill="both", expand=True)
         self.tree_peers.bind("<<TreeviewSelect>>", lambda e: self._on_peer_select())
 
@@ -179,7 +181,7 @@ class App:
 
         frame, self.tree_remote = self._tree(
             right, [("busid", "BUSID"), ("vidpid", "VID:PID"), ("desc", "Périphérique")],
-            [70, 90, 330], height=7)
+            [70, 90, 330], height=5)
         frame.pack(fill="both", expand=True)
         self.tree_remote.bind("<Double-1>", lambda e: self._attach())
         rbar = ttk.Frame(right)
@@ -189,11 +191,30 @@ class App:
         self.var_auto = tk.BooleanVar(value=True)
         ttk.Checkbutton(rbar, text="Reconnexion auto", variable=self.var_auto).pack(side="left", padx=8)
 
+        qf = ttk.Labelframe(right, text="Qualité de connexion", padding=(8, 4))
+        qf.pack(fill="x", pady=(8, 0))
+        qrow = ttk.Frame(qf)
+        qrow.pack(fill="x")
+        self.cv_quality = tk.Canvas(qrow, width=18, height=18, highlightthickness=0)
+        self.cv_quality.pack(side="left")
+        self._dot = self.cv_quality.create_oval(2, 2, 16, 16, fill=netutil.GREY, outline="")
+        self.lbl_quality = ttk.Label(qrow, text="Sélectionnez un PC", font=("Segoe UI", 11, "bold"))
+        self.lbl_quality.pack(side="left", padx=6)
+        ttk.Button(qrow, text="Mesurer", command=self._measure_now).pack(side="right")
+        self.lbl_quality_detail = ttk.Label(qf, text="", foreground="#555")
+        self.lbl_quality_detail.pack(fill="x", pady=(2, 0))
+        self.lbl_quality_advice = ttk.Label(qf, text="", wraplength=470, justify="left")
+        self.lbl_quality_advice.pack(fill="x", pady=(4, 0))
+
         lower = ttk.Labelframe(t, text="USB distants connectés sur ce PC", padding=6)
         lower.pack(fill="both", expand=True, pady=(8, 0))
         frame, self.tree_imported = self._tree(
-            lower, [("port", "Port"), ("desc", "Périphérique"), ("host", "Hôte"), ("busid", "BUSID"), ("auto", "Auto")],
-            [50, 420, 130, 70, 60], height=4)
+            lower, [("port", "Port"), ("desc", "Périphérique"), ("host", "Hôte"), ("busid", "BUSID"),
+                    ("q", "Qualité"), ("auto", "Auto")],
+            [50, 340, 120, 70, 160, 50], height=4)
+        for tag, col in (("q0", netutil.GREY), ("q1", netutil.RED), ("q2", netutil.ORANGE)):
+            self.tree_imported.tag_configure(tag, foreground=col)
+            self.tree_peers.tag_configure(tag, foreground=col)
         lbar = ttk.Frame(lower)
         lbar.pack(side="bottom", fill="x", pady=(6, 0))
         frame.pack(fill="both", expand=True)
@@ -272,6 +293,8 @@ class App:
                         messagebox.showerror(APP_NAME, f"{what} a échoué :\n\n{err}")
                 elif kind == "peer":
                     self._on_peer(payload)
+                elif kind == "quality":
+                    self._on_quality(*payload)
         except queue.Empty:
             pass
         self.root.after(100, self._process_queue)
@@ -428,12 +451,76 @@ class App:
     # ================================================================== #
     #  Utilisation (client)
     # ================================================================== #
+    def _qtag(self, host):
+        q = self.quality.get(host)
+        return (f"q{q.level}",) if q and q.level <= 2 else ()
+
     def _put_peer_row(self, ip, name, count, source):
-        values = (name, ip, count, source)
+        q = self.quality.get(ip)
+        values = (name, ip, count, q.short if q else "", source)
         if self.tree_peers.exists(ip):
-            self.tree_peers.item(ip, values=values)
+            self.tree_peers.item(ip, values=values, tags=self._qtag(ip))
         else:
-            self.tree_peers.insert("", "end", iid=ip, values=values)
+            self.tree_peers.insert("", "end", iid=ip, values=values, tags=self._qtag(ip))
+
+    # -- Qualité de connexion ------------------------------------------- #
+    def _quality_hosts(self):
+        hosts = []
+        if self.current_host:
+            hosts.append(self.current_host)
+        for it in self.imported:
+            if it.host and it.host not in hosts:
+                hosts.append(it.host)
+        return hosts[:8]
+
+    def _quality_loop(self):
+        while True:
+            for host in self._quality_hosts():
+                q = netutil.measure_quality(host, USBIP_PORT)
+                self.ui_queue.put(("quality", (host, q)))
+            time.sleep(4)
+
+    def _measure_now(self):
+        host = self.current_host
+        if not host:
+            messagebox.showinfo(APP_NAME, "Sélectionnez d'abord un PC.")
+            return
+        self.lbl_quality.configure(text="Mesure en cours…")
+        self.bg(lambda: netutil.measure_quality(host, USBIP_PORT, attempts=10),
+                lambda q: self._on_quality(host, q), "")
+
+    def _on_quality(self, host, q):
+        old = self.quality.get(host)
+        self.quality[host] = q
+        in_use = any(it.host == host for it in self.imported)
+        if in_use and old and old.level >= 2 and q.level <= 1:
+            self.log(f"ATTENTION : connexion {q.label.lower()} avec {host} ({q.detail}). "
+                     "Évitez toute opération d'écriture sur le véhicule.")
+        elif in_use and old and old.level <= 1 and q.level >= 2:
+            self.log(f"Connexion avec {host} redevenue {q.label.lower()} ({q.detail}).")
+        if self.tree_peers.exists(host):
+            vals = list(self.tree_peers.item(host, "values"))
+            vals[3] = q.short
+            self.tree_peers.item(host, values=vals, tags=self._qtag(host))
+        for it in self.imported:
+            if it.host == host and self.tree_imported.exists(it.port):
+                vals = list(self.tree_imported.item(it.port, "values"))
+                vals[4] = f"{q.label} ({q.short})" if q.level else q.label
+                self.tree_imported.item(it.port, values=vals, tags=self._qtag(host))
+        if host == self.current_host:
+            self._show_quality(q)
+
+    def _show_quality(self, q):
+        if q is None:
+            self.cv_quality.itemconfigure(self._dot, fill=netutil.GREY)
+            self.lbl_quality.configure(text="Mesure en cours…", foreground="")
+            self.lbl_quality_detail.configure(text="")
+            self.lbl_quality_advice.configure(text="")
+            return
+        self.cv_quality.itemconfigure(self._dot, fill=q.color)
+        self.lbl_quality.configure(text=q.label, foreground=q.color)
+        self.lbl_quality_detail.configure(text=q.detail)
+        self.lbl_quality_advice.configure(text=q.advice)
 
     def _on_peer(self, peer):
         known = peer.ip in self.peers
@@ -494,9 +581,12 @@ class App:
             messagebox.showinfo(APP_NAME, "Sélectionnez un PC ou entrez une IP.")
             return
 
-        def done(ok):
+        def done(q):
+            self._on_quality(host, q)
+            ok = q.level > 0
             if ok:
-                msg = f"{host} : port USB/IP {USBIP_PORT} joignable. La connexion devrait fonctionner."
+                msg = (f"{host} : port USB/IP {USBIP_PORT} joignable.\n\n"
+                       f"Qualité : {q.label}\n{q.detail}\n\n{q.advice}")
             else:
                 msg = (f"{host} : port {USBIP_PORT} injoignable.\n\nVérifiez que :\n"
                        "- les deux PC sont dans le même réseau Radmin VPN ;\n"
@@ -505,12 +595,13 @@ class App:
                        "(bouton « Ouvrir le pare-feu » sur l'autre PC).")
             self.log(msg.splitlines()[0])
             (messagebox.showinfo if ok else messagebox.showwarning)(APP_NAME, msg)
-        self.bg(lambda: netutil.tcp_check(host, USBIP_PORT), done, f"Test de {host}")
+        self.bg(lambda: netutil.measure_quality(host, USBIP_PORT, attempts=10), done, f"Test de {host}")
 
     def _on_peer_select(self):
         ip = self._selected(self.tree_peers)
         if ip and ip != self.current_host:
             self.current_host = ip
+            self._show_quality(self.quality.get(ip))
             self.remote_devices = []
             self.tree_remote.delete(*self.tree_remote.get_children())
             self.refresh_remote()
@@ -555,6 +646,11 @@ class App:
             return
         desc = self.tree_remote.item(busid, "values")[2]
         auto = bool(self.var_auto.get())
+        q = self.quality.get(host)
+        if q and q.level <= 1 and not messagebox.askyesno(
+                APP_NAME, f"Qualité de connexion {q.label.lower()} avec {host}.\n{q.detail}\n\n"
+                          f"{q.advice}\n\nConnecter quand même ?", icon="warning"):
+            return
 
         def done(out):
             self.log(f"Connecté : {desc} ({host} / {busid})" + (f"\n{out}" if out else ""))
@@ -576,8 +672,10 @@ class App:
             self.tree_imported.delete(*self.tree_imported.get_children())
             auto = self._auto_keys()
             for it in items:
-                self.tree_imported.insert("", "end", iid=it.port, values=(
-                    it.port, it.description, it.host, it.busid,
+                q = self.quality.get(it.host)
+                qtxt = (f"{q.label} ({q.short})" if q.level else q.label) if q else "…"
+                self.tree_imported.insert("", "end", iid=it.port, tags=self._qtag(it.host), values=(
+                    it.port, it.description, it.host, it.busid, qtxt,
                     "oui" if (it.host, it.busid) in auto else ""))
             if sel and self.tree_imported.exists(sel):
                 self.tree_imported.selection_set(sel)
