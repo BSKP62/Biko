@@ -1,3 +1,4 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!DOCTYPE html>
 <html lang="fr" id="top">
 <head>
@@ -15,7 +16,7 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Bskshop – Diagnostic auto à distance, reprogrammation moteur et codage</title>
-<meta name="claude:search" content="Site de Bskshop : diagnostic auto à distance (CLIP, ODIS, Diagbox), reprogrammation moteur Stage 1, 2, 3, FAP, EGR, AdBlue, IMMO off, DTC off. Héros 3D Three.js : trois véhicules (Peugeot, Renault, Audi) en panneaux flottants ; la caméra traverse les voitures au défilement (effet de profondeur). Version statique responsive sur mobile.">
+<meta name="claude:search" content="Site de Bskshop : diagnostic auto à distance (CLIP, ODIS, Diagbox), reprogrammation moteur Stage 1, 2, 3, FAP, EGR, AdBlue, IMMO off, DTC off. Héros 3D Three.js : trois véhicules (Peugeot, Renault, Audi) en panneaux flottants ; la caméra traverse les voitures au défilement (effet de profondeur). Showroom vidéo où les voitures démarrent ou tournent à 360° quand on les touche. Version statique responsive sur mobile.">
 <meta name="description" content="Diagnostic à distance CLIP, ODIS et PSA Diagbox, reprogrammation moteur Stage 1, 2, 3, FAP, EGR, AdBlue, IMMO off, DTC off, codage VAG et Renault. Service dans le monde entier.">
 <meta name="theme-color" content="#0E1116">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230E1116'/%3E%3Ccircle cx='16' cy='16' r='8.5' fill='none' stroke='%23FFB020' stroke-width='3'/%3E%3Ccircle cx='16' cy='16' r='2.4' fill='%23FFB020'/%3E%3C/svg%3E">
@@ -221,6 +222,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 <header>
   <a class="logo" href="#top">BSKSHOP</a>
   <nav class="nav" aria-label="Navigation principale">
+    <a href="#showroom">Showroom</a>
     <a href="#reprog">Reprogrammation</a>
     <a href="#depollution">Dépollution</a>
     <a href="#services">Diagnostic</a>
@@ -249,6 +251,46 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         <source src="assets/car-rs.mp4" type="video/mp4">
       </video>
     </figure>
+  </div>
+</section>
+
+<!-- SHOWROOM VIDÉO : véhicules animés au toucher -->
+<section id="showroom" class="wrap" aria-label="Showroom vidéo">
+  <style>
+    #showroom { padding-top:3.4rem; padding-bottom:3.4rem; }
+    #showroom .vh { display:flex; flex-wrap:wrap; gap:20px 40px; align-items:flex-end; justify-content:space-between; margin-bottom:34px; }
+    .vtabs { display:flex; flex-wrap:wrap; gap:10px; }
+    .vtab { min-height:44px; border-radius:50px; padding:10px 20px; border:1px solid var(--line); background:var(--surface); color:var(--text); font-family:var(--display); font-weight:700; font-size:1.05rem; letter-spacing:.04em; text-transform:uppercase; cursor:pointer; transition:.25s; }
+    .vtab:hover { border-color: var(--accent); color: var(--text); }
+    .vtab[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color:#111; }
+    .vstage { position:relative; border-radius:18px; aspect-ratio:var(--ar,16/9); width:min(100%, calc(78vh * var(--arn,1.778))); margin:0 auto; overflow:hidden; background:#000; border:1px solid var(--line); cursor:pointer; touch-action:pan-y; user-select:none; -webkit-user-select:none; }
+    .vstage.drag { cursor:grabbing; }
+    .vstage video { width:100%; height:100%; object-fit:cover; display:block; pointer-events:none; }
+    .vtag { position:absolute; left:24px; top:20px; font-family:var(--display); font-weight:800; font-size:clamp(1.6rem,3.4vw,2.8rem); text-transform:uppercase; line-height:1; color:var(--tc,#fff); text-shadow:0 2px 16px rgba(0,0,0,var(--ts,.6)); pointer-events:none; }
+    .vtag small { display:block; margin-top:6px; font-family:var(--body); font-size:.66rem; letter-spacing:.2em; color:var(--accent); font-weight:500; }
+    .vhint { position:absolute; left:50%; bottom:22px; translate:-50% 0; padding:9px 18px; background:rgba(10,10,10,.6); border:1px solid rgba(232,160,32,.5); color:var(--text); font-family:var(--body); font-size:.66rem; letter-spacing:.14em; text-transform:uppercase; white-space:nowrap; pointer-events:none; backdrop-filter:blur(6px); animation:vpulse 2s ease-in-out infinite; transition:opacity .4s; }
+    @keyframes vpulse { 50% { border-color: var(--accent); box-shadow:0 0 18px rgba(232,160,32,.45); } }
+    .vbar { position:absolute; left:0; right:0; bottom:0; height:3px; background:rgba(255,255,255,.12); }
+    .vbar i { display:block; height:100%; width:0; background:linear-gradient(90deg,var(--accent),var(--accent2)); }
+    .vripple { position:absolute; width:20px; height:20px; margin:-10px 0 0 -10px; border-radius:50%; pointer-events:none; border:2px solid var(--accent); box-shadow:0 0 30px var(--accent), inset 0 0 20px rgba(232,160,32,.6); animation:vrip .9s ease-out forwards; }
+    @keyframes vrip { to { transform:scale(18); opacity:0; border-width:1px; } }
+    .vflash { position:absolute; inset:0; pointer-events:none; background:radial-gradient(circle at var(--x) var(--y), rgba(255,230,180,.4), transparent 40%); animation:vfl .6s ease-out forwards; }
+    @keyframes vfl { to { opacity:0; } }
+    @media (max-width: 960px) { .vtag { left:14px; top:14px; } .vhint { font-size:.58rem; bottom:16px; } }
+    @media (prefers-reduced-motion: reduce) { .vhint, .vripple, .vflash { animation:none; } }
+  </style>
+  <div class="vh">
+    <div>
+      <h2 class="reveal" style="margin-bottom:.6rem">Touchez, <span style="color:var(--accent)">ça démarre</span></h2>
+      <p class="reveal" style="margin:0;color:var(--muted)">Touchez le véhicule pour lancer l'animation. Glissez le doigt pour avancer ou reculer.</p>
+    </div>
+    <div class="vtabs" id="vtabs" role="group" aria-label="Choix du véhicule"></div>
+  </div>
+  <div class="vstage" id="vstage" tabindex="0" aria-label="Vidéo du véhicule, touchez pour l'animer">
+    <video id="vvid" muted playsinline preload="metadata"></video>
+    <div class="vtag" id="vtag"></div>
+    <div class="vhint" id="vhint"></div>
+    <div class="vbar"><i id="vprog"></i></div>
   </div>
 </section>
 
@@ -370,18 +412,6 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     <li class="reveal"><span>Je me connecte à distance et je réalise l’intervention.</span></li>
     <li class="reveal"><span>Vous recevez le compte rendu et les actions à mener.</span></li>
   </ol>
-</section>
-
-<!-- SHOWCASE VIDÉO 2 : Lamborghini Urus -->
-<section id="showcase">
-  <h2 class="reveal">Toutes les marques, même les plus exigeantes</h2>
-  <p class="reveal" style="color:var(--muted);max-width:52ch;margin:.4rem 0 0">Du diagnostic à l’optimisation — citadines, SUV et sportives, un travail précis et maîtrisé.</p>
-  <figure class="video-frame reveal" style="margin-top:1.6rem">
-    <span class="video-badge">En atelier</span>
-    <video id="urusVideo" muted loop playsinline preload="none" poster="assets/car-urus-poster.jpg" aria-label="Lamborghini Urus en atelier BSK Performance">
-      <source src="assets/car-urus.mp4" type="video/mp4">
-    </video>
-  </figure>
 </section>
 
 <!-- AVIS CLIENTS — exemples de démonstration : à remplacer par vos vrais avis (Google / Facebook) -->
@@ -564,16 +594,87 @@ if(fine&&!reduce){document.querySelectorAll('.card').forEach(function(card){
   card.addEventListener('pointerenter',function(){card.classList.add('lift');});
   card.addEventListener('pointerleave',function(){card.classList.remove('lift');rx=ry=0;card.style.transform='';});});}
 
-/* vidéos : lecture seulement quand visible ; respect de prefers-reduced-motion */
-[].slice.call(document.querySelectorAll('video[data-auto],#rsVideo,#urusVideo')).forEach(function(v){
-  if(reduce){ v.setAttribute('controls',''); v.removeAttribute('loop'); return; }
-  if('IntersectionObserver' in window){
-    new IntersectionObserver(function(en){en.forEach(function(x){
-      if(x.isIntersecting){ var p=v.play(); if(p&&p.catch){p.catch(function(){});} }
-      else { v.pause(); }
-    });},{threshold:.25}).observe(v);
-  } else { var p2=v.play(); if(p2&&p2.catch){p2.catch(function(){});} }
-});
+/* héros vidéo : lecture seulement quand visible ; respect de prefers-reduced-motion */
+var rsv=document.getElementById('rsVideo');
+if(rsv){
+  if(reduce){ rsv.setAttribute('controls',''); rsv.removeAttribute('loop'); }
+  else if('IntersectionObserver' in window){
+    var vio=new IntersectionObserver(function(en){en.forEach(function(x){
+      if(x.isIntersecting){ var p=rsv.play(); if(p&&p.catch){p.catch(function(){});} }
+      else { rsv.pause(); }
+    });},{threshold:.25});
+    vio.observe(rsv);
+  } else { var p2=rsv.play(); if(p2&&p2.catch){p2.catch(function(){});} }
+}
+})();
+</script>
+<script>
+/* ===== Showroom vidéo : animation au toucher ===== */
+(function () {
+  var box = document.getElementById('vstage'), v = document.getElementById('vvid');
+  if (!box || !v) return;
+  var bar = document.getElementById('vprog'), hint = document.getElementById('vhint'), tag = document.getElementById('vtag'), tabs = document.getElementById('vtabs');
+  var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var clips = [
+    { name: 'Audi RS', sub: 'Démarrage', src: 'assets/showroom/rs-start.mp4', poster: 'assets/showroom/rs-start-poster.jpg', mode: 'play', hint: 'Touchez pour démarrer' },
+    { name: 'Peugeot 308 GT', sub: 'Démarrage', src: 'assets/showroom/308.mp4', poster: 'assets/showroom/308-poster.jpg', mode: 'play', hint: 'Touchez pour démarrer' },
+    { name: 'Audi RS', sub: 'Tour à 360°', src: 'assets/showroom/rs-orbit.mp4', poster: 'assets/showroom/rs-poster.jpg', mode: 'orbit', hint: 'Touchez pour tourner · glissez pour piloter', light: true },
+    { name: 'Lamborghini Urus', sub: 'En atelier', src: 'assets/showroom/urus.mp4', poster: 'assets/showroom/urus-poster.jpg', mode: 'play', hint: 'Touchez pour lancer' }
+  ];
+  var anim = null, down = null, moved = false, startT = 0, cur = 0;
+  function D() { return v.duration || 5; }
+  function setT(t) { t = Math.max(0, Math.min(D() - 0.04, t)); v.currentTime = t; bar.style.width = (t / D() * 100) + '%'; }
+  function ease(p) { return p < .5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2; }
+  tabs.innerHTML = clips.map(function (c, i) { return '<button class="vtab" data-i="' + i + '" aria-pressed="false">' + c.name + ' · ' + c.sub + '</button>'; }).join('');
+  function load(i) {
+    cur = i; var c = clips[i]; cancelAnimationFrame(anim); v.pause();
+    v.poster = c.poster; v.src = c.src;
+    tag.textContent = c.name; var s = document.createElement('small'); s.textContent = c.sub; tag.appendChild(s);
+    box.style.setProperty('--tc', c.light ? '#111' : '#fff'); box.style.setProperty('--ts', c.light ? 0 : .6);
+    box.style.cursor = c.mode === 'orbit' ? 'grab' : 'pointer';
+    hint.textContent = c.hint; hint.style.opacity = 1; bar.style.width = '0';
+    tabs.querySelectorAll('.vtab').forEach(function (b) { b.setAttribute('aria-pressed', +b.dataset.i === i); });
+  }
+  tabs.addEventListener('click', function (e) { var b = e.target.closest('.vtab'); if (b) load(+b.dataset.i); });
+  v.addEventListener('loadedmetadata', function () { if (v.videoWidth) { box.style.setProperty('--ar', v.videoWidth + '/' + v.videoHeight); box.style.setProperty('--arn', v.videoWidth / v.videoHeight); } });
+  function glide(to) {
+    cancelAnimationFrame(anim);
+    var from = v.currentTime, dist = Math.abs(to - from);
+    if (reduce || dist < 0.05) { setT(to); return; }
+    var dur = Math.max(900, dist / D() * 3200), t0 = performance.now();
+    (function step(now) { var p = Math.min(1, ((now || performance.now()) - t0) / dur); setT(from + (to - from) * ease(p)); if (p < 1) anim = requestAnimationFrame(step); })();
+  }
+  function playClip() {
+    cancelAnimationFrame(anim);
+    if (v.ended || v.currentTime >= D() - 0.1) v.currentTime = 0;
+    if (!v.paused) { v.pause(); return; }
+    var pr = v.play(); if (pr && pr.catch) pr.catch(function () {});
+    (function f() { bar.style.width = (v.currentTime / D() * 100) + '%'; if (!v.paused) anim = requestAnimationFrame(f); })();
+  }
+  function act() { if (clips[cur].mode === 'orbit') glide(v.currentTime < D() / 2 ? D() : 0); else playClip(); }
+  function fx(px, py) {
+    if (reduce) return;
+    var rp = document.createElement('div'); rp.className = 'vripple'; rp.style.left = px + 'px'; rp.style.top = py + 'px'; box.appendChild(rp);
+    var fl = document.createElement('div'); fl.className = 'vflash'; fl.style.setProperty('--x', px + 'px'); fl.style.setProperty('--y', py + 'px'); box.appendChild(fl);
+    setTimeout(function () { rp.remove(); fl.remove(); }, 950);
+    if (navigator.vibrate) { try { navigator.vibrate([25, 30, 25]); } catch (_) {} }
+  }
+  box.addEventListener('pointerdown', function (e) { down = { x: e.clientX, y: e.clientY }; moved = false; startT = v.currentTime; if (clips[cur].mode === 'orbit') cancelAnimationFrame(anim); });
+  box.addEventListener('pointermove', function (e) {
+    if (!down) return;
+    var dx = e.clientX - down.x;
+    if (!moved && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(e.clientY - down.y)) { moved = true; box.classList.add('drag'); try { box.setPointerCapture(e.pointerId); } catch (_) {} }
+    if (moved) { if (!v.paused) { v.pause(); cancelAnimationFrame(anim); } setT(startT - dx / box.clientWidth * D() * 1.2); }
+  });
+  box.addEventListener('pointerup', function (e) {
+    if (!down) return;
+    box.classList.remove('drag');
+    if (!moved) { var r = box.getBoundingClientRect(); fx(e.clientX - r.left, e.clientY - r.top); act(); }
+    hint.style.opacity = 0; down = null;
+  });
+  box.addEventListener('pointercancel', function () { down = null; box.classList.remove('drag'); });
+  box.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act(); } });
+  load(0);
 })();
 </script>
 <script type="module">
@@ -659,3 +760,5 @@ import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader.js';
 </script>
 </body>
 </html>
+
+</body></html>
