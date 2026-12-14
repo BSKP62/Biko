@@ -138,7 +138,16 @@ def rate_quality(samples_ms: list, attempts: int) -> Quality:
 
 def measure_quality(host: str, port: int, attempts: int = 5,
                     timeout: float = 2.0, pause: float = 0.15) -> Quality:
-    """Mesure le délai d'ouverture de connexion TCP (≈ un aller-retour réseau)."""
+    """Mesure le délai d'ouverture de connexion TCP (≈ un aller-retour réseau).
+
+    Une première connexion « d'échauffement » n'est pas comptée : elle inclut souvent
+    des délais de mise en route (pile réseau, ARP, tunnel Radmin qui se réveille).
+    """
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            pass
+    except OSError:
+        pass
     samples = []
     for i in range(attempts):
         start = time.perf_counter()
