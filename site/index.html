@@ -258,16 +258,15 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   <style>
     #showroom { padding-top:3.4rem; padding-bottom:3.4rem; }
     #showroom .vh { display:flex; flex-wrap:wrap; gap:20px 40px; align-items:flex-end; justify-content:space-between; margin-bottom:34px; }
-    .vtabs { display:flex; flex-wrap:wrap; gap:10px; }
-    .vtab { min-height:44px; border-radius:50px; padding:10px 20px; border:1px solid var(--line); background:var(--surface); color:var(--text); font-family:var(--display); font-weight:700; font-size:1.05rem; letter-spacing:.04em; text-transform:uppercase; cursor:pointer; transition:.25s; }
-    .vtab:hover { border-color: var(--accent); color: var(--text); }
-    .vtab[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color:#111; }
+    .vtabs { display:flex; flex-wrap:wrap; gap:4px; }
+    .vtab { width:40px; height:40px; min-height:40px; padding:0; border:none; background:none; cursor:pointer; display:grid; place-items:center; }
+    .vtab::before { content:''; width:11px; height:11px; border-radius:50%; background:var(--line); border:1px solid var(--muted); transition:.25s; }
+    .vtab:hover::before { background:var(--muted); }
+    .vtab[aria-pressed="true"]::before { background:var(--accent); border-color:var(--accent); transform:scale(1.3); }
     .vstage { position:relative; border-radius:18px; aspect-ratio:var(--ar,16/9); width:min(100%, calc(78vh * var(--arn,1.778))); margin:0 auto; overflow:hidden; background:#000; border:1px solid var(--line); cursor:pointer; touch-action:pan-y; user-select:none; -webkit-user-select:none; }
     .vstage.drag { cursor:grabbing; }
     .vstage video { width:100%; height:100%; object-fit:cover; display:block; pointer-events:none; }
-    .vtag { position:absolute; left:24px; top:20px; font-family:var(--display); font-weight:800; font-size:clamp(1.6rem,3.4vw,2.8rem); text-transform:uppercase; line-height:1; color:var(--tc,#fff); text-shadow:0 2px 16px rgba(0,0,0,var(--ts,.6)); pointer-events:none; }
-    .vtag small { display:block; margin-top:6px; font-family:var(--body); font-size:.66rem; letter-spacing:.2em; color:var(--accent); font-weight:500; }
-    .vhint { position:absolute; left:50%; bottom:22px; translate:-50% 0; padding:9px 18px; background:rgba(10,10,10,.6); border:1px solid rgba(232,160,32,.5); color:var(--text); font-family:var(--body); font-size:.66rem; letter-spacing:.14em; text-transform:uppercase; white-space:nowrap; pointer-events:none; backdrop-filter:blur(6px); animation:vpulse 2s ease-in-out infinite; transition:opacity .4s; }
+    .vtag, .vhint { display:none; }
     @keyframes vpulse { 50% { border-color: var(--accent); box-shadow:0 0 18px rgba(232,160,32,.45); } }
     .vbar { position:absolute; left:0; right:0; bottom:0; height:3px; background:rgba(255,255,255,.12); }
     .vbar i { display:block; height:100%; width:0; background:linear-gradient(90deg,var(--accent),var(--accent2)); }
@@ -280,12 +279,11 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   </style>
   <div class="vh">
     <div>
-      <h2 class="reveal" style="margin-bottom:.6rem">Touchez, <span style="color:var(--accent)">ça démarre</span></h2>
-      <p class="reveal" style="margin:0;color:var(--muted)">Touchez le véhicule pour lancer l'animation. Glissez le doigt pour avancer ou reculer.</p>
+      <h2 class="reveal" style="margin:0">En <span style="color:var(--accent)">atelier</span></h2>
     </div>
-    <div class="vtabs" id="vtabs" role="group" aria-label="Choix du véhicule"></div>
+    <div class="vtabs" id="vtabs" role="group" aria-label="Choix de la vidéo"></div>
   </div>
-  <div class="vstage" id="vstage" tabindex="0" aria-label="Vidéo du véhicule, touchez pour l'animer">
+  <div class="vstage" id="vstage" tabindex="0" aria-label="Vidéo du véhicule">
     <video id="vvid" muted playsinline preload="metadata"></video>
     <div class="vtag" id="vtag"></div>
     <div class="vhint" id="vhint"></div>
@@ -623,14 +621,12 @@ if(rsv){
   function D() { return v.duration || 5; }
   function setT(t) { t = Math.max(0, Math.min(D() - 0.04, t)); v.currentTime = t; bar.style.width = (t / D() * 100) + '%'; }
   function ease(p) { return p < .5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2; }
-  tabs.innerHTML = clips.map(function (c, i) { return '<button class="vtab" data-i="' + i + '" aria-pressed="false">' + c.name + ' · ' + c.sub + '</button>'; }).join('');
+  tabs.innerHTML = clips.map(function (c, i) { return '<button class="vtab" data-i="' + i + '" aria-label="Vidéo ' + (i + 1) + '" aria-pressed="false"></button>'; }).join('');
   function load(i) {
     cur = i; var c = clips[i]; cancelAnimationFrame(anim); v.pause();
     v.poster = c.poster; v.src = c.src;
-    tag.textContent = c.name; var s = document.createElement('small'); s.textContent = c.sub; tag.appendChild(s);
-    box.style.setProperty('--tc', c.light ? '#111' : '#fff'); box.style.setProperty('--ts', c.light ? 0 : .6);
     box.style.cursor = c.mode === 'orbit' ? 'grab' : 'pointer';
-    hint.textContent = c.hint; hint.style.opacity = 1; bar.style.width = '0';
+    bar.style.width = '0';
     tabs.querySelectorAll('.vtab').forEach(function (b) { b.setAttribute('aria-pressed', +b.dataset.i === i); });
   }
   tabs.addEventListener('click', function (e) { var b = e.target.closest('.vtab'); if (b) load(+b.dataset.i); });
