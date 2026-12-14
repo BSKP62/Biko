@@ -127,6 +127,20 @@ header.scrolled{background:rgba(14,17,22,.82);-webkit-backdrop-filter:blur(14px)
   #dot{position:fixed;top:0;left:0;width:5px;height:5px;margin:-2.5px 0 0 -2.5px;z-index:901;pointer-events:none;border-radius:50%;
     background:var(--accent);transform:translate(-100px,-100px);will-change:transform}
 }
+/* galerie véhicules — parallaxe au scroll */
+.gallery{display:grid;gap:1.1rem}
+.px{position:relative;overflow:hidden;border-radius:12px;border:1px solid var(--line);height:clamp(300px,54vh,500px);background:#0b0f14;box-shadow:0 24px 60px -34px rgba(0,0,0,.9)}
+.px-media{position:absolute;left:0;right:0;top:-64px;bottom:-64px;will-change:transform}
+.px-media img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .6s cubic-bezier(.2,.7,.2,1)}
+.px:hover .px-media img{transform:scale(1.045)}
+.px-cap{position:absolute;left:0;right:0;bottom:0;z-index:2;padding:clamp(1.1rem,3vw,2rem);pointer-events:none;
+  background:linear-gradient(0deg,rgba(8,10,14,.92),rgba(8,10,14,.35) 55%,transparent)}
+.px-cap h3{margin:.25rem 0 .2rem;font-size:clamp(1.4rem,3vw,2rem)}
+.px-cap p{margin:0;color:var(--muted);font-size:.95rem}
+.px-tag{display:inline-block;font:600 .66rem/1 var(--body);letter-spacing:.14em;text-transform:uppercase;color:var(--accent-ink);background:var(--accent);padding:.4rem .6rem;border-radius:4px}
+@media (min-width:860px){.gallery{grid-template-columns:1fr 1fr}.px.wide{grid-column:1/-1;height:clamp(340px,60vh,560px)}}
+@media (prefers-reduced-motion:reduce){.px-media{top:0;bottom:0;transform:none!important}}
+
 @media (prefers-reduced-motion:reduce){#pl{display:none!important}#progress{display:none}}
 </style>
 </head>
@@ -152,6 +166,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     <a href="#reprog">Reprogrammation</a>
     <a href="#depollution">Dépollution</a>
     <a href="#services">Diagnostic</a>
+    <a href="#vehicules">Véhicules</a>
     <a href="#contact">Contact</a>
   </nav>
   <a class="btn main sm" href="https://wa.me/33656758116">Écrire sur WhatsApp</a>
@@ -229,6 +244,25 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     <div class="card reveal"><h3>Protection des composants VAG</h3><p>Levée de « Protection des composants active » après remplacement d’un calculateur, d’une boîte, d’un combiné ou d’une radio MIB.</p></div>
     <div class="card reveal"><h3>Codage des feux et SVM</h3><p>Feux de jour, coming home, antibrouillards, phares LED et xénon, mise à jour des modules via SVM.</p></div>
     <div class="card wide reveal"><h3>Remises à zéro et entretien</h3><p>Indicateur d’entretien, frein de stationnement électrique, plaquettes, batterie, régénération forcée du FAP, initialisation après intervention.</p></div>
+  </div>
+</section>
+
+<section id="vehicules">
+  <h2 class="reveal">Marques &amp; véhicules</h2>
+  <p class="lead reveal" style="margin-bottom:1.6rem">Renault, PSA et groupe VAG — du youngtimer à la sportive moderne. Diagnostic constructeur, reprogrammation et codage adaptés à chaque modèle. Déplacez la page : les visuels défilent en profondeur.</p>
+  <div class="gallery">
+    <div class="px wide reveal">
+      <div class="px-media"><img src="assets/car-peugeot.jpg" alt="Peugeot 308 GT bleue dans un atelier" loading="lazy" decoding="async"></div>
+      <div class="px-cap"><span class="px-tag">PSA · Diagbox</span><h3>Peugeot 308 GT</h3><p>Diagnostic constructeur, reprogrammation moteur et codage.</p></div>
+    </div>
+    <div class="px reveal">
+      <div class="px-media"><img src="assets/car-renault.jpg" alt="Renault 5 GT Turbo rouge et blanche" loading="lazy" decoding="async"></div>
+      <div class="px-cap"><span class="px-tag">Renault · CLIP</span><h3>Renault 5 GT Turbo</h3><p>Défauts, paramètres, tests d’actionneurs et préparation.</p></div>
+    </div>
+    <div class="px reveal">
+      <div class="px-media"><img src="assets/car-audi.jpg" alt="Audi RS6 Avant grise" loading="lazy" decoding="async"></div>
+      <div class="px-cap"><span class="px-tag">VAG · ODIS</span><h3>Audi RS6 Avant</h3><p>Lecture et effacement, adaptations, codages et Stage 1·2·3.</p></div>
+    </div>
   </div>
 </section>
 
@@ -417,6 +451,25 @@ if(fine&&cur&&dot){
   addEventListener('pointerdown',function(){cur.classList.add('hot');},{passive:true});
   addEventListener('pointerup',function(){cur.classList.remove('hot');},{passive:true});
 }
+})();
+</script>
+
+<script>
+/* ===== Parallaxe des visuels véhicules au défilement ===== */
+(function(){
+  if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+  var items=[].slice.call(document.querySelectorAll('.px-media'));
+  if(!items.length)return;
+  var AMP=56,tick=false;
+  function upd(){tick=false;var vh=innerHeight;
+    for(var i=0;i<items.length;i++){var m=items[i],p=m.parentNode.getBoundingClientRect();
+      if(p.bottom<-120||p.top>vh+120)continue;
+      var prog=((p.top+p.height/2)-(vh/2))/(vh/2+p.height/2);
+      m.style.transform='translate3d(0,'+(prog*AMP).toFixed(1)+'px,0)';
+    }
+  }
+  addEventListener('scroll',function(){if(!tick){tick=true;requestAnimationFrame(upd);}},{passive:true});
+  addEventListener('resize',upd);upd();
 })();
 </script>
 </body>
