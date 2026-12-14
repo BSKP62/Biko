@@ -22,6 +22,7 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
 <style>
 :root{
   --bg:#0E1116;--surface:#171C24;--line:#2A323E;--text:#F1F3F6;--muted:#B4BDCA;--accent:#FFB020;--accent2:#FF7A1A;--accent-ink:#1A1204;
+  --tech:#3D9BFF;--tech2:#6FE9FF;--tech-ink:#001226;
   --display:"Barlow Condensed","Arial Narrow",Arial,sans-serif;--body:"Barlow",system-ui,-apple-system,"Segoe UI",Arial,sans-serif;
   color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
 }
@@ -156,6 +157,50 @@ header.scrolled{background:rgba(14,17,22,.85);-webkit-backdrop-filter:blur(14px)
 .static-hero #hero3d{display:none}
 .static-hero .hero-static{display:block}
 
+/* ===== SCÈNE DIAGNOSTIC 3D (ECU · circuits · hologramme) ===== */
+#diag3d{position:relative;height:240vh;background:
+  radial-gradient(130% 90% at 72% 18%,rgba(61,155,255,.12),transparent 55%),
+  radial-gradient(120% 90% at 20% 90%,rgba(61,155,255,.08),transparent 60%),#070A0F}
+.diag-wrap{position:sticky;top:0;height:100vh;height:100svh;overflow:hidden}
+#diagCanvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.diag-scrim{position:absolute;inset:0;z-index:1;pointer-events:none;
+  background:linear-gradient(90deg,rgba(7,10,15,.86),rgba(7,10,15,.25) 48%,transparent 72%),linear-gradient(0deg,rgba(7,10,15,.92),transparent 40%)}
+.diag-hud{position:absolute;z-index:3;left:0;right:0;top:50%;transform:translateY(-50%);
+  max-width:1080px;margin:0 auto;padding:0 clamp(1.1rem,4vw,2rem)}
+.diag-kicker{display:inline-flex;align-items:center;gap:.6rem;font:600 .72rem/1 var(--body);letter-spacing:.26em;text-transform:uppercase;color:var(--tech2);margin-bottom:1rem}
+.diag-kicker::before{content:'';width:1.9rem;height:1px;background:linear-gradient(90deg,var(--tech),transparent)}
+.diag-hud h2{font:800 clamp(2.1rem,6vw,4rem)/1 var(--display);margin:0 0 1rem;max-width:17ch;
+  text-shadow:0 4px 34px rgba(0,0,0,.85)}
+.diag-sub{color:var(--muted);max-width:46ch;margin:0 0 1.6rem;text-shadow:0 2px 16px rgba(0,0,0,.9)}
+.diag-chips{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:.55rem;max-width:40rem}
+.diag-chips li{font:500 .76rem/1 var(--body);letter-spacing:.03em;color:#dbeafe;
+  background:linear-gradient(180deg,rgba(61,155,255,.14),rgba(61,155,255,.05));
+  border:1px solid rgba(111,233,255,.32);border-radius:50px;padding:.55rem .9rem;
+  -webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px);box-shadow:0 0 18px -6px rgba(61,155,255,.5) inset}
+/* lecture de données (coin HUD) */
+.diag-readout{position:absolute;z-index:3;right:clamp(1.1rem,4vw,2.2rem);top:clamp(5rem,16vh,8rem);width:min(16rem,42vw);
+  font:500 .64rem/1.7 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--tech2);opacity:.9;pointer-events:none;
+  text-shadow:0 0 10px rgba(61,155,255,.5)}
+.diag-readout b{color:#eaf6ff;font-weight:600}
+.diag-readout .ln{display:flex;justify-content:space-between;gap:1rem;border-bottom:1px dashed rgba(111,233,255,.18);padding:.25rem 0}
+.diag-readout .bar{height:3px;margin:.5rem 0 .2rem;border-radius:3px;background:linear-gradient(90deg,var(--tech),var(--tech2));box-shadow:0 0 12px rgba(61,155,255,.7);animation:diagbar 2.6s ease-in-out infinite}
+@keyframes diagbar{0%,100%{width:30%}50%{width:92%}}
+.diag-cue{position:absolute;z-index:3;left:50%;bottom:clamp(1.2rem,4vh,2.2rem);transform:translateX(-50%);
+  font:500 .6rem/1 var(--body);letter-spacing:.22em;text-transform:uppercase;color:var(--tech2);opacity:.75}
+/* repli sans WebGL : console holographique CSS */
+.diag-fallback{position:absolute;inset:0;z-index:0;display:none;background:
+  linear-gradient(0deg,#060910,#0a1120 70%,#0b1424);overflow:hidden}
+.diag-fallback::before,.diag-fallback::after{content:'';position:absolute;inset:-20% -20% auto -20%;height:140%;
+  background-image:linear-gradient(rgba(61,155,255,.12) 1px,transparent 1px),linear-gradient(90deg,rgba(61,155,255,.12) 1px,transparent 1px);
+  background-size:42px 42px;transform:perspective(420px) rotateX(62deg);transform-origin:top;top:38%}
+.diag-fallback::after{opacity:.5;animation:grid 6s linear infinite}
+@keyframes grid{to{background-position:0 42px}}
+.diag-off #diagCanvas{display:none}
+.diag-off .diag-fallback{display:block}
+@media (max-width:760px){#diag3d{height:auto}.diag-wrap{position:static;height:auto;min-height:92vh;padding:4.5rem 0}
+  .diag-hud{position:static;transform:none}.diag-readout{display:none}.diag-cue{display:none}}
+@media (prefers-reduced-motion:reduce){.diag-readout .bar,.diag-fallback::after{animation:none}}
+
 /* révélations */
 .js .reveal{opacity:0;transform:translateY(26px);transition:opacity .7s cubic-bezier(.2,.7,.2,1),transform .7s cubic-bezier(.2,.7,.2,1)}
 .js .reveal.in{opacity:1;transform:none}
@@ -227,6 +272,40 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     <figure class="hs-fig"><img src="assets/car-audi.jpg" alt="Audi RS6 Avant grise" loading="lazy" decoding="async"><figcaption><small>VAG · ODIS</small>Audi RS6 Avant</figcaption></figure>
   </div>
 </div>
+
+<!-- SCÈNE DIAGNOSTIC 3D : ECU, circuits, flux de données, hologramme (réactif souris/scroll) -->
+<section id="diag3d" aria-label="Système de diagnostic 3D">
+  <div class="diag-wrap">
+    <div class="diag-fallback" aria-hidden="true"></div>
+    <canvas id="diagCanvas" aria-hidden="true"></canvas>
+    <div class="diag-scrim" aria-hidden="true"></div>
+    <div class="diag-hud">
+      <span class="diag-kicker reveal">Système de diagnostic</span>
+      <h2 class="reveal">Le diagnostic, comme vous ne l’avez jamais vu.</h2>
+      <p class="diag-sub reveal">De la prise OBD au calculateur : lecture, codage et programmation en direct — en atelier comme à distance, sur toutes les marques.</p>
+      <ul class="diag-chips">
+        <li class="reveal">Diagnostic multimarque</li>
+        <li class="reveal">Codage &amp; programmation calculateur</li>
+        <li class="reveal">ODIS</li>
+        <li class="reveal">Diagbox</li>
+        <li class="reveal">Renault CAN Clip</li>
+        <li class="reveal">Mise à jour calculateur</li>
+        <li class="reveal">Protection des composants</li>
+        <li class="reveal">Diagnostic à distance</li>
+        <li class="reveal">Optimisation Stage 1</li>
+        <li class="reveal">AdBlue · FAP · EGR</li>
+      </ul>
+    </div>
+    <div class="diag-readout" aria-hidden="true">
+      <div class="ln"><span>ECU</span><b>CONNECTÉ</b></div>
+      <div class="ln"><span>Bus CAN</span><b>500 kbps</b></div>
+      <div class="ln"><span>DTC</span><b id="diagDtc">lecture…</b></div>
+      <div class="bar"></div>
+      <div class="ln"><span>Protocole</span><b>UDS · KWP</b></div>
+    </div>
+    <div class="diag-cue" aria-hidden="true">Défilez — connexion au calculateur</div>
+  </div>
+</section>
 
 <div class="wrap">
 
@@ -389,6 +468,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   cv.addEventListener('pointerdown',function(){if(hovered)hovered.pulse=0.16;},{passive:true});
   addEventListener('resize',function(){size();onScroll();});
   document.addEventListener('visibilitychange',function(){run=!document.hidden;if(run)loop();});
+  if('IntersectionObserver' in window){new IntersectionObserver(function(en){run=en[0].isIntersecting&&!document.hidden;if(run)loop();},{threshold:.01}).observe(hero);}
   size();onScroll();
 
   function loop(){
@@ -422,6 +502,112 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     R.render(S,C);
   }
   loop();
+})();
+</script>
+<script>
+/* ===== SCÈNE DIAGNOSTIC 3D : ECU métallique, circuits lumineux, flux de données, hologramme ===== */
+(function(){
+  var sec=document.getElementById('diag3d'),cv=document.getElementById('diagCanvas');
+  if(!sec||!cv)return;
+  var reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
+  var smallOrTouch=matchMedia('(max-width:760px)').matches||matchMedia('(pointer:coarse)').matches;
+  function fallback(){sec.classList.add('diag-off');}
+  if(!window.THREE||reduce||smallOrTouch){fallback();return;}
+  var R;try{R=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true,powerPreference:'high-performance'});}catch(e){fallback();return;}
+  R.setPixelRatio(Math.min(devicePixelRatio||1,2));R.outputEncoding=THREE.sRGBEncoding;
+  R.toneMapping=THREE.ACESFilmicToneMapping;R.toneMappingExposure=1.05;
+
+  var S=new THREE.Scene();S.fog=new THREE.FogExp2(0x070a0f,.05);
+  var wrap=sec.querySelector('.diag-wrap');
+  var C=new THREE.PerspectiveCamera(50,1,.1,100);
+
+  /* environnement procédural (reflets métal) */
+  var ec=document.createElement('canvas');ec.width=16;ec.height=64;var ex=ec.getContext('2d');
+  var gr=ex.createLinearGradient(0,0,0,64);gr.addColorStop(0,'#0a1830');gr.addColorStop(.5,'#0b2550');gr.addColorStop(.74,'#3d9bff');gr.addColorStop(1,'#04070d');
+  ex.fillStyle=gr;ex.fillRect(0,0,16,64);
+  var envSrc=new THREE.CanvasTexture(ec);envSrc.mapping=THREE.EquirectangularReflectionMapping;
+  var pm=new THREE.PMREMGenerator(R);S.environment=pm.fromEquirectangular(envSrc).texture;envSrc.dispose();pm.dispose();
+
+  S.add(new THREE.AmbientLight(0x4a6a9a,.55));
+  var l1=new THREE.PointLight(0x3d9bff,40,30);l1.position.set(-4,4,4);S.add(l1);
+  var l2=new THREE.PointLight(0x6fe9ff,24,24);l2.position.set(5,2,-2);S.add(l2);
+  var l3=new THREE.DirectionalLight(0xdfefff,.5);l3.position.set(2,6,5);S.add(l3);
+
+  var world=new THREE.Group();S.add(world);
+  var grid=new THREE.GridHelper(40,40,0x3d9bff,0x12325e);grid.position.y=-1.25;grid.material.transparent=true;grid.material.opacity=.5;world.add(grid);
+
+  /* texture circuit procédurale */
+  function circuitTex(){var c=document.createElement('canvas');c.width=c.height=512;var x=c.getContext('2d');
+    x.fillStyle='#05080e';x.fillRect(0,0,512,512);x.strokeStyle='#3d9bff';x.lineWidth=2;x.shadowColor='#6fe9ff';x.shadowBlur=6;
+    var s=99;function r2(){s=(s*16807)%2147483647;return s/2147483647;}
+    for(var i=0;i<36;i++){var px=Math.floor(r2()*16)*32,py=Math.floor(r2()*16)*32;x.beginPath();x.moveTo(px,py);
+      for(var j=0;j<4;j++){if(r2()<.5)px+=(r2()<.5?-1:1)*32*(1+Math.floor(r2()*3));else py+=(r2()<.5?-1:1)*32*(1+Math.floor(r2()*3));px=Math.max(0,Math.min(512,px));py=Math.max(0,Math.min(512,py));x.lineTo(px,py);}
+      x.stroke();x.fillStyle='#6fe9ff';x.beginPath();x.arc(px,py,3.2,0,7);x.fill();}
+    var t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(2,2);return t;}
+  var cTex=circuitTex();
+  var board=new THREE.Mesh(new THREE.PlaneGeometry(26,26),new THREE.MeshStandardMaterial({color:0x0a0f18,metalness:.6,roughness:.5,emissive:0x2a6fc0,emissiveMap:cTex,emissiveIntensity:1.1}));
+  board.rotation.x=-Math.PI/2;board.position.y=-1.24;world.add(board);
+
+  /* ECU (calculateur) */
+  var ecu=new THREE.Group();world.add(ecu);
+  var body=new THREE.Mesh(new THREE.BoxGeometry(2.4,.55,1.7),new THREE.MeshStandardMaterial({color:0x1b2430,metalness:.95,roughness:.3,envMapIntensity:1.25}));ecu.add(body);
+  ecu.add(new THREE.LineSegments(new THREE.EdgesGeometry(body.geometry),new THREE.LineBasicMaterial({color:0x6fe9ff,transparent:true,opacity:.75,toneMapped:false})));
+  var lid=new THREE.Mesh(new THREE.BoxGeometry(2.0,.06,1.3),new THREE.MeshStandardMaterial({color:0x0c1017,metalness:.8,roughness:.35,emissive:0x1b5fb0,emissiveMap:cTex,emissiveIntensity:.85}));lid.position.y=.31;ecu.add(lid);
+  ecu.add(new THREE.Mesh(new THREE.BoxGeometry(.5,.4,1.3),new THREE.MeshStandardMaterial({color:0x0b0f16,metalness:.9,roughness:.4}))).position.set(1.35,0,0);
+  var nodeMat=new THREE.MeshBasicMaterial({color:0x8fe9ff,toneMapped:false});var nodes=[];
+  for(var n=0;n<6;n++){var nd=new THREE.Mesh(new THREE.SphereGeometry(.05,10,10),nodeMat);nd.position.set(-.7+n*.28,.345,(n%2?.3:-.3));ecu.add(nd);nodes.push(nd);}
+
+  /* connecteur OBD côté voiture */
+  var obd=new THREE.Mesh(new THREE.BoxGeometry(.5,.3,.5),new THREE.MeshStandardMaterial({color:0x151b24,metalness:.8,roughness:.4}));obd.position.set(-3.4,-.3,.6);world.add(obd);
+
+  /* câbles + flux de données voiture ↔ ECU */
+  var curves=[];
+  var ends=[new THREE.Vector3(1.15,.05,.5),new THREE.Vector3(1.15,.05,0),new THREE.Vector3(1.15,.05,-.5),new THREE.Vector3(1.0,.2,.2)];
+  ends.forEach(function(e,i){var mid=new THREE.Vector3(-1.1,1.1+i*.15,.5-i*.3);
+    var cu=new THREE.QuadraticBezierCurve3(obd.position.clone().add(new THREE.Vector3(.2,.12,0)),mid,e);curves.push(cu);
+    var wire=new THREE.Line(new THREE.BufferGeometry().setFromPoints(cu.getPoints(40)),new THREE.LineBasicMaterial({color:0x3d9bff,transparent:true,opacity:.26,toneMapped:false}));world.add(wire);});
+  var per=4,parr=new Float32Array(curves.length*per*3);
+  var pulseGeo=new THREE.BufferGeometry();pulseGeo.setAttribute('position',new THREE.BufferAttribute(parr,3));
+  var pulses=new THREE.Points(pulseGeo,new THREE.PointsMaterial({color:0x9ff0ff,size:.13,transparent:true,opacity:.95,blending:THREE.AdditiveBlending,depthWrite:false,toneMapped:false}));world.add(pulses);
+
+  /* hologramme (anneaux + icosaèdre) */
+  var holo=new THREE.Group();holo.position.set(0,1.5,0);world.add(holo);
+  var ringMat=new THREE.MeshBasicMaterial({color:0x6fe9ff,transparent:true,opacity:.5,wireframe:true,blending:THREE.AdditiveBlending,toneMapped:false});
+  var r1=new THREE.Mesh(new THREE.TorusGeometry(1.05,.012,8,80),ringMat);holo.add(r1);
+  var r2=new THREE.Mesh(new THREE.TorusGeometry(.8,.012,8,70),ringMat);r2.rotation.x=1.2;holo.add(r2);
+  var r3=new THREE.Mesh(new THREE.TorusGeometry(1.25,.01,8,90),ringMat);r3.rotation.y=1;holo.add(r3);
+  var ico=new THREE.Mesh(new THREE.IcosahedronGeometry(.5,1),new THREE.MeshBasicMaterial({color:0x3d9bff,wireframe:true,transparent:true,opacity:.6,blending:THREE.AdditiveBlending,toneMapped:false}));holo.add(ico);
+  var scan=new THREE.Mesh(new THREE.TorusGeometry(1.4,.02,6,64),new THREE.MeshBasicMaterial({color:0x9ff0ff,transparent:true,opacity:.55,blending:THREE.AdditiveBlending,toneMapped:false}));scan.rotation.x=Math.PI/2;ecu.add(scan);
+
+  var prog=0,tp=0,mx=0,my=0,smx=0,smy=0,run=false,t0=performance.now();
+  function size(){var w=wrap.clientWidth||innerWidth,h=wrap.clientHeight||innerHeight;R.setSize(w,h,false);C.aspect=w/h;C.updateProjectionMatrix();}
+  function onScroll(){var r=sec.getBoundingClientRect();var tot=sec.offsetHeight-innerHeight;tp=tot>0?Math.min(1,Math.max(0,(-r.top)/tot)):0;}
+  addEventListener('scroll',onScroll,{passive:true});
+  addEventListener('resize',function(){size();onScroll();});
+  wrap.addEventListener('pointermove',function(e){var r=wrap.getBoundingClientRect();mx=(e.clientX-r.left)/r.width-.5;my=(e.clientY-r.top)/r.height-.5;},{passive:true});
+  size();onScroll();
+  var io=new IntersectionObserver(function(en){run=en[0].isIntersecting&&!document.hidden;if(run)loop();},{threshold:.01});io.observe(sec);
+  document.addEventListener('visibilitychange',function(){if(document.hidden)run=false;else{onScroll();var b=sec.getBoundingClientRect();if(b.bottom>0&&b.top<innerHeight){run=true;loop();}}});
+
+  var dtcEl=document.getElementById('diagDtc'),dtcs=['P0401','P2002','U1101','P0234','— OK —','P0299'],di=0,dlast=0;
+
+  function loop(){
+    if(!run)return;requestAnimationFrame(loop);
+    var now=performance.now(),tt=(now-t0)/1000;
+    prog+=(tp-prog)*.07;smx+=(mx-smx)*.06;smy+=(my-smy)*.06;
+    var az=smx*0.9,rad=6.4-prog*2.8;
+    C.position.set(Math.sin(az)*rad,1.2-smy*0.5+prog*0.35,Math.cos(az)*rad);C.lookAt(0,0.25,0);
+    ecu.rotation.y=0.3+smx*0.25+prog*0.5;
+    holo.rotation.y+=0.006;r1.rotation.z+=0.01;r2.rotation.y+=0.013;r3.rotation.x+=0.008;ico.rotation.y-=0.01;ico.rotation.x+=0.006;
+    holo.position.y=1.5+Math.sin(tt*1.2)*0.05;holo.scale.setScalar(0.4+prog*0.9);
+    var ho=Math.min(1,prog*1.6);ringMat.opacity=0.5*ho;ico.material.opacity=0.6*ho;
+    scan.position.y=-0.25+((tt*0.5)%1)*0.6;scan.scale.setScalar(1-((tt*0.5)%1)*0.3);
+    for(var k=0;k<nodes.length;k++)nodes[k].scale.setScalar(0.7+Math.sin(tt*4+k)*0.35);
+    for(var ci=0;ci<curves.length;ci++){for(var p=0;p<per;p++){var tp2=((tt*0.5)+p/per+ci*0.11)%1;var v=curves[ci].getPointAt(tp2);var idx=(ci*per+p)*3;parr[idx]=v.x;parr[idx+1]=v.y;parr[idx+2]=v.z;}}
+    pulseGeo.attributes.position.needsUpdate=true;
+    if(dtcEl&&now-dlast>1400){dtcEl.textContent=dtcs[di%dtcs.length];di++;dlast=now;}
+    R.render(S,C);
+  }
 })();
 </script>
 <script>
