@@ -492,6 +492,30 @@
       box-shadow: 0 0 10px var(--accent); animation: blink 1.4s infinite; }
     @media (max-width: 960px) { #showroom { min-height: 72vh; } .showroom-ui { padding: 50px 20px; } }
 
+
+    /* ===== ANIMATIONS LIÉES AU SCROLL, SANS JS (animation-timeline) =====
+       Navigateurs sans support (Firefox, Safari < 26) : la barre reste cachée et les cartes s'affichent normalement. */
+    .progress { display: none; }
+    @supports (animation-timeline: scroll()) {
+      .progress {
+        display: block; position: fixed; top: 0; left: 0; width: 100%; height: 4px; z-index: 1000; pointer-events: none;
+        background: var(--accent); box-shadow: 0 0 12px rgba(232,160,32,.6);
+        transform-origin: left; transform: scaleX(0);
+        animation: grow-width linear both;
+        animation-timeline: scroll(root block);
+      }
+      .fx-3d .section {
+        animation: reveal linear both;
+        animation-timeline: view();
+        animation-range: entry 0% entry 30%;
+      }
+    }
+    @keyframes grow-width { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+    @keyframes reveal {
+      from { opacity: 0; translate: 0 40px; }
+      to   { opacity: 1; translate: 0 0; }
+    }
+
     /* ===== VIDÉOS INTERACTIVES (scrub souris / scroll / tactile) ===== */
     #motion { padding: 96px 72px; border-top: 1px solid var(--border); background: radial-gradient(120% 70% at 50% 0%, #17191c 0%, var(--black) 62%); }
     .motion-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 32px; flex-wrap: wrap; margin-bottom: 44px; }
@@ -528,6 +552,7 @@
   </style>
 </head>
 <body>
+<div class="progress" aria-hidden="true"></div>
 
 <!-- NAV -->
 <nav>
@@ -620,28 +645,28 @@
     <p class="section-sub">Bougez la souris ou faites défiler la page : chaque voiture avance, tourne et s'anime avec vous. Sur mobile, glissez le doigt sur la vidéo.</p>
   </div>
   <div class="motion-grid">
-    <div class="scrub-card feature" data-src="assets/scrub/audi360/" data-frames="150" data-w="960" data-h="540" tabindex="0" aria-label="Audi RS en rotation 360° : bougez la souris ou utilisez les flèches">
+    <div class="scrub-card feature section" data-src="assets/scrub/audi360/" data-frames="150" data-w="960" data-h="540" tabindex="0" aria-label="Audi RS en rotation 360° : bougez la souris ou utilisez les flèches">
       <canvas></canvas>
       <div class="scrub-hint">◀ Bougez la souris ▶</div>
       <div class="scrub-load">0%</div>
       <div class="scrub-meta"><div><div class="scrub-tag">// Rotation 360°</div><div class="scrub-name">Audi RS</div></div><div class="scrub-hud">ANGLE <b class="hud-val">0°</b></div></div>
       <div class="scrub-bar"><i></i></div>
     </div>
-    <div class="scrub-card" data-src="assets/scrub/rs/" data-frames="150" data-w="960" data-h="540" tabindex="0" aria-label="Audi RS en showroom : bougez la souris ou utilisez les flèches">
+    <div class="scrub-card section" data-src="assets/scrub/rs/" data-frames="150" data-w="960" data-h="540" tabindex="0" aria-label="Audi RS en showroom : bougez la souris ou utilisez les flèches">
       <canvas></canvas>
       <div class="scrub-hint">◀ Bougez la souris ▶</div>
       <div class="scrub-load">0%</div>
       <div class="scrub-meta"><div><div class="scrub-tag">// Showroom</div><div class="scrub-name">Audi RS Avant</div></div><div class="scrub-hud">FRAME <b class="hud-val">000</b></div></div>
       <div class="scrub-bar"><i></i></div>
     </div>
-    <div class="scrub-card" data-src="assets/scrub/p308/" data-frames="150" data-w="702" data-h="520" tabindex="0" aria-label="Peugeot 308 GT : bougez la souris ou utilisez les flèches">
+    <div class="scrub-card section" data-src="assets/scrub/p308/" data-frames="150" data-w="702" data-h="520" tabindex="0" aria-label="Peugeot 308 GT : bougez la souris ou utilisez les flèches">
       <canvas></canvas>
       <div class="scrub-hint">◀ Bougez la souris ▶</div>
       <div class="scrub-load">0%</div>
       <div class="scrub-meta"><div><div class="scrub-tag">// Démarrage moteur</div><div class="scrub-name">Peugeot 308 GT</div></div><div class="scrub-hud">FRAME <b class="hud-val">000</b></div></div>
       <div class="scrub-bar"><i></i></div>
     </div>
-    <div class="scrub-card feature" data-src="assets/scrub/urus/" data-frames="150" data-w="960" data-h="540" tabindex="0" aria-label="Lamborghini Urus au laboratoire de diagnostic : bougez la souris ou utilisez les flèches">
+    <div class="scrub-card feature section" data-src="assets/scrub/urus/" data-frames="150" data-w="960" data-h="540" tabindex="0" aria-label="Lamborghini Urus au laboratoire de diagnostic : bougez la souris ou utilisez les flèches">
       <canvas></canvas>
       <div class="scrub-hint">◀ Bougez la souris ▶</div>
       <div class="scrub-load">0%</div>
