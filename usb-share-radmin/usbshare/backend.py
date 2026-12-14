@@ -264,6 +264,36 @@ def parse_port_list(text: str):
     return result
 
 
+def _get(d: dict, *names, default=None):
+    """Lecture d'une clé JSON sans tenir compte de la casse."""
+    low = {k.lower(): v for k, v in d.items()}
+    for n in names:
+        if n.lower() in low:
+            return low[n.lower()]
+    return default
+
+
+def parse_usbipd_state(text: str) -> dict:
+    """Analyse `usbipd state` (JSON) -> {busid: ip_du_client} pour les périphériques utilisés."""
+    import json
+    try:
+        data = json.loads(text[text.index("{"):]) if "{" in text else {}
+    except ValueError:
+        return {}
+    users = {}
+    for dev in _get(data, "Devices", default=[]) or []:
+        if not isinstance(dev, dict):
+            continue
+        busid = _get(dev, "BusId")
+        ip = _get(dev, "ClientIPAddress", "ClientIpAddress")
+        if busid and ip:
+            users[str(busid)] = str(ip).replace("::ffff:", "")
+    return users
+
+
+USBIPD_FIREWALL_RULE = "usbipd"   # règle créée par l'installeur d'usbipd-win (TCP 3240, LocalSubnet)
+
+
 # --------------------------------------------------------------------------- #
 #  Serveur : partager ses périphériques
 # --------------------------------------------------------------------------- #
@@ -324,27 +354,70 @@ class ServerBackend:
         self.ensure_running()
         return run_ok([self.tool, "bind", "-b", busid])
 
+    def users(self) -> dict:
+        """{busid: IP du PC distant} pour les périphériques actuellement utilisés à distance."""
+        if not self.tool:
+            return {}
+        if IS_WINDOWS:
+            code, out = run([self.tool, "state"])
+            return parse_usbipd_state(out) if code == 0 else {}
+        return {}
+
+    def release(self, busid: str):
+        """Déconnecte le PC distant qui utilise ce périphérique (le partage reste actif)."""
+        self._require()
+        if IS_WINDOWS:
+            return run_ok([self.tool, "detach", "--busid", busid])
+        run_ok([self.tool, "unbind", "-b", busid])
+        return run_ok([self.tool, "bind", "-b", busid])
+
+    def apply_access(self, discovery_port: int, mode: str, allowed_ips):
+        """Applique le contrôle d'accès dans le pare-feu Windows.
+
+        mode "radmin" : tout le réseau Radmin peut se connecter (règle usbipd d'origine active).
+        mode "list"   : seules les IP `allowed_ips` peuvent se connecter ; la règle d'origine
+                        d'usbipd-win (qui autorise tout le sous-réseau local) est désactivée.
+        """
+        if not IS_WINDOWS:
+            raise CommandError("Le contrôle d'accès automatique n'est disponible que sous Windows.")
+        if mode == "list":
+            if not allowed_ips:
+                raise CommandError("Ajoutez au moins un PC autorisé.")
+            out = self.open_firewall(discovery_port, allowed_ips)
+            run_quiet(["netsh", "advfirewall", "firewall", "set", "rule",
+                       f"name={USBIPD_FIREWALL_RULE}", "new", "enable=no"])
+        else:
+            out = self.open_firewall(discovery_port)
+            run_quiet(["netsh", "advfirewall", "firewall", "set", "rule",
+                       f"name={USBIPD_FIREWALL_RULE}", "new", "enable=yes"])
+        return out
+
     def unshare(self, busid: str):
         self._require()
         if IS_WINDOWS:
             return run_ok([self.tool, "unbind", "--busid", busid])
         return run_ok([self.tool, "unbind", "-b", busid])
 
-    def open_firewall(self, discovery_port: int):
-        """Autorise USB/IP (TCP 3240) et la découverte (UDP) depuis le réseau Radmin uniquement."""
+    def open_firewall(self, discovery_port: int, allowed_ips=None):
+        """Autorise USB/IP (TCP 3240) depuis le réseau Radmin, ou seulement depuis `allowed_ips`.
+
+        La découverte (UDP) reste ouverte à tout le réseau Radmin, pour être trouvé.
+        """
         if not IS_WINDOWS:
-            raise CommandError("Sous Linux, ouvrez le port TCP 3240 dans votre pare-feu (ufw allow from 26.0.0.0/8 to any port 3240).")
+            raise CommandError("Sous Linux, ouvrez le port TCP 3240 dans votre pare-feu "
+                               "(ufw allow from 26.0.0.0/8 to any port 3240).")
+        usbip_remote = ",".join(allowed_ips) if allowed_ips else "26.0.0.0/8"
         rules = [
-            ("USB Share Radmin - USBIP", "TCP", USBIP_PORT),
-            ("USB Share Radmin - Decouverte", "UDP", discovery_port),
+            ("USB Share Radmin - USBIP", "TCP", USBIP_PORT, usbip_remote),
+            ("USB Share Radmin - Decouverte", "UDP", discovery_port, "26.0.0.0/8"),
         ]
         out = []
-        for name, proto, port in rules:
+        for name, proto, port, remote in rules:
             run_quiet(["netsh", "advfirewall", "firewall", "delete", "rule", f"name={name}"])
             out.append(run_ok(["netsh", "advfirewall", "firewall", "add", "rule",
                                f"name={name}", "dir=in", "action=allow",
                                f"protocol={proto}", f"localport={port}",
-                               "remoteip=26.0.0.0/8", "profile=any"]))
+                               f"remoteip={remote}", "profile=any"]))
         return "\n".join(out)
 
 

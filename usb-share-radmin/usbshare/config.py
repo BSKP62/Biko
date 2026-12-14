@@ -1,5 +1,6 @@
 """Sauvegarde des préférences (nom du PC, hôtes favoris, reconnexions automatiques)."""
 
+import copy
 import json
 import os
 import socket
@@ -21,13 +22,19 @@ DEFAULTS = {
     "announce": True,
     "favorites": [],          # liste d'IP / noms d'hôtes
     "auto_reconnect": [],     # liste de {"host":..., "busid":..., "desc":...}
+    "aliases": {},            # "vid:pid@busid" -> surnom donné au périphérique
+    "auto_share": [],         # liste de "vid:pid" partagés automatiquement au branchement
+    "access_mode": "radmin",  # "radmin" (tout le réseau Radmin) ou "list" (PC autorisés)
+    "allowed_ips": [],        # IP autorisées si access_mode == "list"
+    "minimize_to_tray": True,
+    "notifications": True,
 }
 
 
 class Config:
     def __init__(self):
         self.path = _config_path()
-        self.data = dict(DEFAULTS)
+        self.data = copy.deepcopy(DEFAULTS)
         try:
             with open(self.path, "r", encoding="utf-8") as f:
                 loaded = json.load(f)
@@ -72,3 +79,31 @@ class Config:
                                        if not (e["host"] == host and e["busid"] == busid)]
         if save:
             self.save()
+
+    # -- surnoms ---------------------------------------------------------- #
+    @staticmethod
+    def alias_key(vidpid: str, busid: str) -> str:
+        return f"{vidpid.lower()}@{busid}"
+
+    def alias(self, vidpid: str, busid: str) -> str:
+        return self.data["aliases"].get(self.alias_key(vidpid, busid), "")
+
+    def set_alias(self, vidpid: str, busid: str, name: str):
+        key = self.alias_key(vidpid, busid)
+        if name:
+            self.data["aliases"][key] = name[:50]
+        else:
+            self.data["aliases"].pop(key, None)
+        self.save()
+
+    def toggle_auto_share(self, vidpid: str) -> bool:
+        vidpid = vidpid.lower()
+        rules = self.data["auto_share"]
+        if vidpid in rules:
+            rules.remove(vidpid)
+            on = False
+        else:
+            rules.append(vidpid)
+            on = True
+        self.save()
+        return on

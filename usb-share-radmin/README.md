@@ -31,6 +31,26 @@ physiquement**, même si les deux PC sont à des kilomètres l'un de l'autre.
   * la reconnexion automatique si la liaison saute ;
   * la configuration du pare-feu, limitée au réseau Radmin.
 
+## Fonctions
+
+| Fonction | Où |
+|---|---|
+| Partager / arrêter le partage d'un USB, partage forcé | Partager mes USB |
+| **Type d'appareil reconnu** (interface de diagnostic, série, stockage, imprimante, dongle…) | Partout |
+| **Surnoms** (« Valise diag atelier »), visibles aussi par les autres PC | Partager mes USB → Renommer… |
+| **Partage automatique au branchement** d'un modèle d'appareil, sur n'importe quel port | Clic droit → Partager automatiquement |
+| **« Utilisé par »** : quel PC utilise l'appareil, et bouton **Déconnecter le PC distant** | Partager mes USB |
+| Découverte automatique des PC, état **Disponible / Occupé / Connecté ici** de chaque appareil | Utiliser un USB distant |
+| **Qualité de connexion** en continu, avec conseils pour le diagnostic | Utiliser un USB distant |
+| Reconnexion automatique après une coupure | Utiliser un USB distant |
+| **Contrôle d'accès** : tout le réseau Radmin ou seulement les PC autorisés (pare-feu Windows) | Paramètres |
+| **Démarrage avec Windows**, réduit, sans demande d'autorisation à chaque fois | Paramètres |
+| **Icône près de l'horloge** et **notifications** (connexion, déconnexion, appareil pris, qualité dégradée) | Paramètres |
+
+![Partager mes USB](docs/capture-partager.png)
+
+![Paramètres](docs/capture-parametres.png)
+
 ## Installation (Windows 10 / 11)
 
 Sur **les deux PC** :
@@ -134,16 +154,28 @@ L'onglet **Diagnostic & journal** indique ce qui est installé et l'historique d
 
 ## Sécurité
 
-USB/IP n'a pas de mot de passe : **tout membre de votre réseau Radmin** peut se connecter
-à un périphérique partagé. Utilisez donc un réseau Radmin privé, protégé par mot de passe,
-et arrêtez le partage quand vous n'en avez plus besoin. Les règles de pare-feu créées par
-le logiciel limitent l'accès aux adresses Radmin (`26.0.0.0/8`).
+USB/IP n'a pas de mot de passe. Par défaut, **tout membre de votre réseau Radmin** peut se
+connecter à un périphérique partagé. Pour limiter l'accès :
+
+1. Onglet **Paramètres** → « Seulement les PC autorisés ».
+2. Ajoutez les IP Radmin autorisées (ou « Ajouter les PC détectés »).
+3. Cliquez sur **Appliquer (pare-feu Windows)**.
+
+Le logiciel n'autorise alors le port 3240 que pour ces adresses. Il désactive aussi la règle
+« usbipd » installée par usbipd-win, qui autorise par défaut tout le sous-réseau local. Si vous
+mettez à jour usbipd-win, cliquez de nouveau sur « Appliquer ».
+
+Radmin VPN chiffre déjà le trafic entre les PC. Utilisez un réseau Radmin privé, protégé par
+mot de passe.
 
 ## Développement
 
 ```
 usbshare/
   backend.py    pilotage d'usbipd-win / usbip-win2 / usbip Linux + analyse des sorties
+  devices.py    reconnaissance du type d'appareil
+  tray.py       icône près de l'horloge + notifications (pystray)
+  autostart.py  démarrage avec Windows (Planificateur de tâches)
   discovery.py  découverte automatique (UDP 32401, JSON)
   netutil.py    détection de l'IP Radmin, test de port
   config.py     préférences (%APPDATA%\USBShareRadmin\config.json)

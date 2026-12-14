@@ -57,6 +57,70 @@ check("Service usbipd joignable (TCP 3240)", lambda: netutil.tcp_check("127.0.0.
       or (_ for _ in ()).throw(RuntimeError("port 3240 fermé")))
 check("Qualité de connexion vers usbipd local", lambda: (lambda q: f"{q.label} - {q.detail}")(
     netutil.measure_quality("127.0.0.1", 3240)))
+check("usbipd state -> utilisateurs", lambda: server.users())
+
+
+def fw_rule(name):
+    code, out = backend.run(["powershell", "-NoProfile", "-Command",
+        f"$r = Get-NetFirewallRule -DisplayName '{name}' -ErrorAction SilentlyContinue; "
+        "if ($r) { $r.Enabled; ($r | Get-NetFirewallAddressFilter).RemoteAddress -join ',' }"])
+    return out.replace("\n", " ").replace("\r", "")
+
+
+def access_list_mode():
+    server.apply_access(32401, "list", ["26.1.2.3", "26.4.5.6"])
+    ours, theirs = fw_rule("USB Share Radmin - USBIP"), fw_rule("usbipd")
+    if "26.1.2.3" not in ours or "26.4.5.6" not in ours:
+        raise RuntimeError(f"règle USBIP inattendue : {ours}")
+    if "False" not in theirs:
+        raise RuntimeError(f"la règle usbipd d'origine devrait être désactivée : {theirs}")
+    return f"notre règle = {ours} | règle usbipd = {theirs}"
+
+
+def access_radmin_mode():
+    server.apply_access(32401, "radmin", [])
+    ours, theirs = fw_rule("USB Share Radmin - USBIP"), fw_rule("usbipd")
+    if "26.0.0.0" not in ours or "True" not in theirs:
+        raise RuntimeError(f"ours={ours} theirs={theirs}")
+    return f"notre règle = {ours} | règle usbipd = {theirs}"
+
+
+check("Accès : PC autorisés seulement (pare-feu)", access_list_mode)
+check("Accès : tout le réseau Radmin (pare-feu)", access_radmin_mode)
+
+
+def autostart_cycle():
+    from usbshare import autostart
+    autostart.enable()
+    on = autostart.is_enabled()
+    detail = backend.run(["schtasks", "/query", "/tn", autostart.TASK_NAME, "/v", "/fo", "LIST"])[1]
+    autostart.disable()
+    off = autostart.is_enabled()
+    if not on or off:
+        raise RuntimeError(f"activé={on} après suppression={off}")
+    run_level = [line.strip() for line in detail.splitlines() if "Run" in line and ":" in line][:3]
+    return f"créée puis supprimée ; {run_level}"
+
+
+check("Démarrage avec Windows (tâche planifiée)", autostart_cycle)
+
+
+def tray_test():
+    from usbshare.tray import Tray, _make_image
+    _make_image().save(os.path.join(OUT, "smoke-icone.png"))
+    t = Tray(lambda: None, lambda: None)
+    ok = t.start()
+    time.sleep(2)
+    t.notify("Test de notification")
+    t.stop()
+    if not ok:
+        raise RuntimeError("icône indisponible (pystray ?)")
+    return "icône créée, notification envoyée"
+
+
+check("Icône de notification", tray_test)
+check("Types d'appareils", lambda: [(d.busid, __import__("usbshare.devices", fromlist=["x"]).classify(
+    d.vidpid, d.description).label) for d in server.list_devices()])
 check("Client -> usbip list -r 127.0.0.1 (brut)", lambda: backend.run(
     [client.tool, "list", "-r", "127.0.0.1"], timeout=20)[1].replace("\n", " | "), required=False)
 check("Client -> liste distante analysée", lambda: client.list_remote("127.0.0.1"), required=False)

@@ -19,7 +19,7 @@ DISCOVERY_PORT = 32401
 MAGIC = "usbshare-radmin/1"
 ANNOUNCE_INTERVAL = 5.0
 PEER_TIMEOUT = 20.0
-MAX_DEVICES = 20
+MAX_DEVICES = 12
 
 
 @dataclass
@@ -81,7 +81,11 @@ class Discovery:
             devs = []
             if self.announce_enabled:
                 for d in self.get_shared_devices()[:MAX_DEVICES]:
-                    devs.append({"busid": d["busid"], "desc": d["desc"][:60]})
+                    item = {"busid": d["busid"], "desc": d["desc"][:50]}
+                    for key, size in (("alias", 40), ("vidpid", 9), ("user", 45)):
+                        if d.get(key):
+                            item[key] = str(d[key])[:size]
+                    devs.append(item)
             msg.update(name=self.get_name()[:40], devices=devs,
                        sharing=self.announce_enabled)
         return json.dumps(msg, ensure_ascii=False).encode("utf-8")
@@ -121,7 +125,7 @@ class Discovery:
         refresh_own = 0.0
         while not self._stop.is_set():
             try:
-                data, (ip, src_port) = self._sock.recvfrom(4096)
+                data, (ip, src_port) = self._sock.recvfrom(8192)
             except socket.timeout:
                 continue
             except OSError:

@@ -1,0 +1,97 @@
+"""Reconnaissance du type de périphérique USB (à partir du VID:PID et de la description)."""
+
+import re
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class DeviceType:
+    key: str
+    label: str
+    realtime: bool = False      # sensible au délai réseau (audio/vidéo)
+    note: str = ""
+
+
+DIAG = DeviceType("diag", "Interface de diagnostic",
+                  note="Lecture défauts / données OK ; jamais de programmation à distance.")
+SERIAL = DeviceType("serial", "Série (diag possible)",
+                    note="Puce USB-série : souvent un câble ou une valise de diagnostic.")
+STORAGE = DeviceType("storage", "Stockage")
+PRINTER = DeviceType("printer", "Imprimante")
+SCANNER = DeviceType("scanner", "Scanner")
+CAMERA = DeviceType("camera", "Caméra", realtime=True, note="Nécessite une connexion rapide et stable.")
+AUDIO = DeviceType("audio", "Audio", realtime=True, note="Nécessite une connexion rapide et stable.")
+KEYBOARD = DeviceType("keyboard", "Clavier")
+MOUSE = DeviceType("mouse", "Souris")
+HID = DeviceType("hid", "Périphérique d'entrée")
+LICENSE = DeviceType("license", "Clé de licence (dongle)",
+                     note="Vérifiez que la licence autorise l'usage à distance.")
+MCU = DeviceType("mcu", "Microcontrôleur / carte")
+BLUETOOTH = DeviceType("bluetooth", "Bluetooth")
+NETWORK = DeviceType("network", "Réseau")
+HUB = DeviceType("hub", "Hub USB")
+OTHER = DeviceType("other", "Périphérique USB")
+
+# Fabricants de puces USB-série très utilisées dans les câbles / valises de diagnostic
+SERIAL_VIDS = {"0403", "1a86", "067b", "10c4", "04d8"}
+# Fabricants de clés de licence
+LICENSE_VIDS = {"0529", "064f", "096e", "04b9", "1bc0", "0471"}
+PRINTER_VIDS = {"04f9", "04a9", "04b8", "03f0", "043d", "0924"}
+MCU_VIDS = {"2341", "2a03", "1b4f", "239a", "2e8a"}
+# Quelques interfaces de diagnostic connues (VID:PID)
+DIAG_IDS = {
+    "0403:cc4d",  # Tactrix OpenPort 2.0 (J2534)
+    "0403:d6da",  # Autocom/Delphi (certaines versions)
+    "0403:fa24",
+}
+
+DIAG_WORDS = ("obd", "vci", "diag", "j2534", "passthru", "pass-thru", "elm327", "elm 327",
+              "vcds", "hex-v2", "hex-net", "hex v2", "dcan", "d-can", "kkl", "k+can", "kline",
+              "k-line", "ds150", "autocom", "delphi", "mongoose", "openport", "icom", "enet",
+              "multiplexer", "can bus", "canbus", "vas", "xentry", "autel", "bosch kts",
+              "kts", "texa", "actia", "scanner auto", "vag")
+
+RULES = [
+    (("fingerprint", "biometric"), HID),
+    (("print",), PRINTER),
+    (("scan",), SCANNER),
+    (("mass storage", "disk", "flash", "sandisk", "kingston", "storage", "card reader",
+      "lecteur de carte", "ssd", "hdd", "transcend", "lexar"), STORAGE),
+    (("camera", "webcam", "video", "caméra", "uvc", "capture"), CAMERA),
+    (("audio", "headset", "microphone", "speaker", "sound", "casque"), AUDIO),
+    (("keyboard", "clavier"), KEYBOARD),
+    (("mouse", "souris", "trackball"), MOUSE),
+    (("sentinel", "hasp", "safenet", "codemeter", "wibu", "rockey", "dongle", "hardlock",
+      "senselock", "marx"), LICENSE),
+    (("arduino", "esp32", "raspberry", "pico", "stm32", "teensy"), MCU),
+    (("bluetooth",), BLUETOOTH),
+    (("ethernet", "network", "wi-fi", "wifi", "wlan", "lan "), NETWORK),
+    (("hub",), HUB),
+    (("serial", "uart", "com port", "(com", "ftdi", "ch340", "cp210", "pl2303", "usb-serial"), SERIAL),
+    (("input device", "hid"), HID),
+]
+
+
+def _has(text: str, words) -> bool:
+    """Vrai si un des mots apparaît en début de mot dans `text` (« vas » ≠ « canvas »)."""
+    return any(re.search(r"(?<![a-z0-9])" + re.escape(w), text) for w in words)
+
+
+def classify(vidpid: str = "", description: str = "") -> DeviceType:
+    vp = (vidpid or "").lower()
+    vid = vp.split(":")[0] if ":" in vp else ""
+    text = f" {(description or '').lower()} "
+    if vp in DIAG_IDS or _has(text, DIAG_WORDS):
+        return DIAG
+    if vid in LICENSE_VIDS:
+        return LICENSE
+    for words, dtype in RULES:
+        if _has(text, words):
+            return dtype
+    if vid in SERIAL_VIDS:
+        return SERIAL
+    if vid in PRINTER_VIDS:
+        return PRINTER
+    if vid in MCU_VIDS:
+        return MCU
+    return OTHER

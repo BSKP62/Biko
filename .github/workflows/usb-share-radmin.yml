@@ -27,10 +27,10 @@ jobs:
         run: python -m unittest discover -s tests -v
 
       - name: Installer PyInstaller
-        run: python -m pip install --upgrade pip pyinstaller
+        run: python -m pip install --upgrade pip pyinstaller pystray pillow
 
       - name: Construire USBShareRadmin.exe
-        run: python -m PyInstaller --noconfirm --onefile --windowed --uac-admin --name USBShareRadmin run.py
+        run: python -m PyInstaller --noconfirm --onefile --windowed --uac-admin --hidden-import pystray._win32 --name USBShareRadmin run.py
 
       - name: Préparer le paquet
         shell: pwsh

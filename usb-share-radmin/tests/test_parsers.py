@@ -77,6 +77,18 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(items[1].description, "Logitech, Inc. : Unifying Receiver (046d:c52b)")
         self.assertEqual((items[1].port, items[1].host, items[1].busid), ("1", "26.99.1.2", "1-1"))
 
+    def test_usbipd_state(self):
+        text = """{
+  "Devices": [
+    {"BusId": "2-3", "ClientIPAddress": "26.12.34.56", "Description": "Valise", "IsForced": false},
+    {"BusId": "1-1", "ClientIPAddress": null, "Description": "Souris"},
+    {"BusId": null, "Description": "Persisted"}
+  ]
+}"""
+        self.assertEqual(backend.parse_usbipd_state(text), {"2-3": "26.12.34.56"})
+        self.assertEqual(backend.parse_usbipd_state('{"Devices": []}'), {})
+        self.assertEqual(backend.parse_usbipd_state("erreur"), {})
+
     def test_empty_outputs(self):
         self.assertEqual(backend.parse_usbipd_list(""), [])
         self.assertEqual(backend.parse_remote_list("usbip: error: failed to open"), [])
