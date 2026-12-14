@@ -144,8 +144,11 @@ header.scrolled{background:rgba(14,17,22,.85);-webkit-backdrop-filter:blur(14px)
 .hero-static{display:none;padding:6rem 0 2rem}
 .hero-static h1{font:800 clamp(2.9rem,11vw,4rem)/.96 var(--display);margin:0 0 1.1rem}
 .hero-static-grid{display:grid;gap:.9rem;margin-top:1.6rem}
-.hs-fig{position:relative;border-radius:12px;overflow:hidden;border:1px solid var(--line);aspect-ratio:16/10;background:#0b0f14}
-.hs-fig img{width:100%;height:100%;object-fit:cover;display:block}
+.hs-fig{position:relative;border-radius:12px;overflow:hidden;border:1px solid var(--line);aspect-ratio:16/10;background:#0b0f14;cursor:pointer;
+  transition:border-color .4s,box-shadow .45s,transform .45s cubic-bezier(.2,.7,.2,1)}
+.hs-fig img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .55s cubic-bezier(.2,.7,.2,1)}
+.hs-fig.pop{border-color:rgba(255,176,32,.6);box-shadow:0 26px 54px -26px rgba(0,0,0,.92),0 0 0 1px rgba(255,176,32,.28);transform:translateY(-5px)}
+.hs-fig.pop img{transform:scale(1.09)}
 .hs-fig figcaption{position:absolute;left:0;right:0;bottom:0;padding:1rem;font:600 1.1rem/1.1 var(--display);
   background:linear-gradient(0deg,rgba(8,10,14,.9),transparent)}
 .hs-fig figcaption small{display:block;font:600 .6rem/1 var(--body);letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin-bottom:.35rem}
@@ -357,15 +360,19 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     {src:'assets/car-audi.jpg',x:-2.6,y:-0.4,z:-13,ar:1600/899}
   ];
   var group=new THREE.Group();S.add(group);
+  var carMeshes=[];
   defs.forEach(function(d){
     var w=6.2,h=w/d.ar;
-    var frame=new THREE.Mesh(new THREE.PlaneGeometry(w+0.16,h+0.16),new THREE.MeshBasicMaterial({color:0xffb020}));
+    var fmat=new THREE.MeshBasicMaterial({color:0xffb020});
+    var frame=new THREE.Mesh(new THREE.PlaneGeometry(w+0.16,h+0.16),fmat);
     frame.position.set(d.x,d.y,d.z-0.03);group.add(frame);
     var mat=new THREE.MeshBasicMaterial({color:0x222222});
     var m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),mat);
     m.position.set(d.x,d.y,d.z);group.add(m);
     loader.load(d.src,function(tex){tex.encoding=THREE.sRGBEncoding;mat.map=tex;mat.color.set(0xffffff);mat.needsUpdate=true;});
-    d.mesh=m;
+    d.mesh=m;d.frame=frame;d.fmat=fmat;
+    d.sc=1;d.rot=0;d.glow=0;d.pulse=0;          /* état d'animation au survol/tap */
+    m.userData.def=d;carMeshes.push(m);
   });
   /* poussière discrète */
   var pc=120,pa=new Float32Array(pc*3),seed=5;function rnd(){seed=(seed*16807)%2147483647;return seed/2147483647;}
@@ -374,10 +381,12 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   var dust=new THREE.Points(pg,new THREE.PointsMaterial({color:0xffd9a0,size:.03,transparent:true,opacity:.5,depthWrite:false}));S.add(dust);
 
   var prog=0,tp=0,mx=0,my=0,smx=0,smy=0,run=true;
+  var ray=new THREE.Raycaster(),ndc=new THREE.Vector2(),lastX=-9999,lastY=-9999,hovered=null;
   function size(){var w=hero.clientWidth||innerWidth,h=innerHeight;R.setSize(w,h,false);C.aspect=w/h;C.updateProjectionMatrix();}
   function onScroll(){var r=hero.getBoundingClientRect();var total=hero.offsetHeight-innerHeight;tp=total>0?Math.min(1,Math.max(0,(-r.top)/total)):0;}
   addEventListener('scroll',onScroll,{passive:true});
-  addEventListener('pointermove',function(e){mx=e.clientX/innerWidth-.5;my=e.clientY/innerHeight-.5;},{passive:true});
+  addEventListener('pointermove',function(e){mx=e.clientX/innerWidth-.5;my=e.clientY/innerHeight-.5;lastX=e.clientX;lastY=e.clientY;},{passive:true});
+  cv.addEventListener('pointerdown',function(){if(hovered)hovered.pulse=0.16;},{passive:true});
   addEventListener('resize',function(){size();onScroll();});
   document.addEventListener('visibilitychange',function(){run=!document.hidden;if(run)loop();});
   size();onScroll();
@@ -389,6 +398,19 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     C.position.set(smx*1.4,-smy*0.9,7-prog*13);     /* vol vers l'avant à travers les voitures, dernière voiture cadrée en fin */
     C.lookAt(smx*0.7,-smy*0.5,C.position.z-6);
     C.rotation.z=Math.sin(prog*Math.PI)*0.022+smx*0.015;   /* léger roulis de travelling */
+    /* interaction : survol/tap des voitures → pop 3D, pivot, lueur du cadre, impulsion au clic */
+    ndc.x=(lastX/innerWidth)*2-1;ndc.y=-(lastY/innerHeight)*2+1;
+    ray.setFromCamera(ndc,C);
+    var hit=ray.intersectObjects(carMeshes,false);
+    hovered=hit.length?hit[0].object.userData.def:null;
+    cv.style.cursor=hovered?'pointer':'';
+    for(var di=0;di<defs.length;di++){var d=defs[di];var on=(d===hovered);
+      var wantSc=(on?1.075:1)+d.pulse,wantRot=on?(ndc.x*0.16):0,wantGl=on?1:0;
+      d.sc+=(wantSc-d.sc)*0.12;d.rot+=(wantRot-d.rot)*0.1;d.glow+=(wantGl-d.glow)*0.12;d.pulse*=0.86;
+      d.mesh.scale.set(d.sc,d.sc,1);d.frame.scale.set(d.sc,d.sc,1);
+      d.mesh.rotation.y=d.rot;d.frame.rotation.y=d.rot;
+      d.fmat.color.setRGB(1,0.69+0.26*d.glow,0.125+0.5*d.glow);   /* ambre → ambre clair lumineux */
+    }
     dust.rotation.y+=0.0006;
     if(copy)copy.style.opacity=String(Math.max(0,1-prog*4));
     /* légendes éditoriales synchronisées (fondu smoothstep par fenêtre de scroll) */
@@ -435,6 +457,10 @@ if(fine&&!reduce){document.querySelectorAll('.card').forEach(function(card){
   card.addEventListener('pointermove',function(e){var r=card.getBoundingClientRect();var px=(e.clientX-r.left)/r.width,py=(e.clientY-r.top)/r.height;rx=(px-.5)*8;ry=-(py-.5)*8;if(!raf)raf=requestAnimationFrame(apply);});
   card.addEventListener('pointerenter',function(){card.classList.add('lift');});
   card.addEventListener('pointerleave',function(){card.classList.remove('lift');rx=ry=0;card.style.transform='';});});}
+
+/* héros mobile : tap sur une voiture → pop/zoom tactile */
+[].slice.call(document.querySelectorAll('.hs-fig')).forEach(function(fig){
+  var t=null;fig.addEventListener('click',function(){fig.classList.add('pop');clearTimeout(t);t=setTimeout(function(){fig.classList.remove('pop');},700);});});
 })();
 </script>
 </body>
