@@ -224,6 +224,20 @@ header.scrolled{background:rgba(14,17,22,.85);-webkit-backdrop-filter:blur(14px)
   .glass-fallback{position:static;margin:0 auto 2rem;width:min(60vw,240px)}
   .glass-copy{position:static;transform:none;left:auto;top:auto;text-align:center;max-width:36rem;margin:0 auto}}
 
+/* showcase vidéo */
+#showcase{text-align:left}
+.video-frame{position:relative;margin:1.6rem 0 0;border-radius:18px;overflow:hidden;aspect-ratio:16/9;background:#0b0f14;
+  border:1px solid rgba(255,176,32,.28);
+  box-shadow:0 36px 90px -46px rgba(0,0,0,.95),0 0 0 1px rgba(61,155,255,.08),inset 0 0 0 1px rgba(255,255,255,.02)}
+.video-frame video{width:100%;height:100%;object-fit:cover;display:block}
+.video-frame::after{content:'';position:absolute;inset:0;pointer-events:none;border-radius:18px;
+  box-shadow:inset 0 0 130px rgba(0,0,0,.45),inset 0 -80px 120px -60px rgba(61,155,255,.18)}
+.video-badge{position:absolute;z-index:2;left:1rem;top:1rem;font:700 .64rem/1 var(--body);letter-spacing:.2em;
+  text-transform:uppercase;color:var(--accent-ink);background:var(--accent);padding:.55rem .85rem;border-radius:50px;
+  box-shadow:0 10px 30px -10px rgba(255,176,32,.55)}
+.video-cap{color:var(--muted);max-width:54ch;margin:1.1rem 0 0}
+@media (max-width:760px){.video-frame{border-radius:14px}.video-frame::after{border-radius:14px}}
+
 /* révélations */
 .js .reveal{opacity:0;transform:translateY(26px);transition:opacity .7s cubic-bezier(.2,.7,.2,1),transform .7s cubic-bezier(.2,.7,.2,1)}
 .js .reveal.in{opacity:1;transform:none}
@@ -351,6 +365,18 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 </section>
 
 <div class="wrap">
+
+<section id="showcase">
+  <h2 class="reveal">Chaque véhicule, traité avec exigence</h2>
+  <p class="reveal" style="color:var(--muted);max-width:52ch;margin:.4rem 0 0">Du diagnostic à l’optimisation : un travail précis, sur toutes les marques.</p>
+  <figure class="video-frame reveal">
+    <span class="video-badge">En atelier</span>
+    <video id="rsVideo" muted loop playsinline preload="metadata" poster="assets/car-rs-poster.jpg" aria-label="Présentation d’un véhicule en atelier BSK Performance">
+      <source src="assets/car-rs.mp4" type="video/mp4">
+    </video>
+  </figure>
+  <p class="video-cap reveal">Audi, VAG, Renault, PSA… L’expertise BSK Performance au service de la performance et de la fiabilité de votre véhicule.</p>
+</section>
 
 <section id="reprog">
   <h2 class="reveal">Reprogrammation moteur</h2>
@@ -692,6 +718,19 @@ if(fine&&!reduce){document.querySelectorAll('.card').forEach(function(card){
 /* héros mobile : tap sur une voiture → pop/zoom tactile */
 [].slice.call(document.querySelectorAll('.hs-fig')).forEach(function(fig){
   var t=null;fig.addEventListener('click',function(){fig.classList.add('pop');clearTimeout(t);t=setTimeout(function(){fig.classList.remove('pop');},700);});});
+
+/* showcase vidéo : lecture seulement quand visible ; respect de prefers-reduced-motion */
+var rsv=document.getElementById('rsVideo');
+if(rsv){
+  if(reduce){ rsv.setAttribute('controls',''); rsv.removeAttribute('loop'); }
+  else if('IntersectionObserver' in window){
+    var vio=new IntersectionObserver(function(en){en.forEach(function(x){
+      if(x.isIntersecting){ var p=rsv.play(); if(p&&p.catch){p.catch(function(){});} }
+      else { rsv.pause(); }
+    });},{threshold:.25});
+    vio.observe(rsv);
+  } else { var p2=rsv.play(); if(p2&&p2.catch){p2.catch(function(){});} }
+}
 })();
 </script>
 <script type="module">
