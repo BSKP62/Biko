@@ -7,13 +7,15 @@ import tkinter as tk
 import webbrowser
 from tkinter import messagebox, simpledialog, ttk
 
-from . import APP_NAME, __version__, autostart, backend, devices, netutil
+from . import APP_NAME, __version__, autostart, backend, devices, netutil, report, updater
 from .backend import CommandError, USBIP_PORT
 from .config import Config
 from .discovery import DISCOVERY_PORT, PEER_TIMEOUT, Discovery
+from .history import History, LogFile
 from .tray import Tray
 
 RECONNECT_INTERVAL = 10  # secondes
+RELEASE_TIMEOUT = 60     # secondes avant refus automatique d'une demande de libération
 SERVER_POLL = 5          # secondes
 
 
@@ -21,6 +23,10 @@ class App:
     def __init__(self, root: tk.Tk, start_hidden: bool = False):
         self.root = root
         self.cfg = Config()
+        self.history = History()
+        self.logfile = LogFile()
+        self._pending_requests = set()   # (ip, busid) des demandes de libération en cours
+        updater.cleanup_old()
         self.server = backend.ServerBackend()
         self.client = backend.ClientBackend()
         self.ui_queue = queue.Queue()
@@ -46,7 +52,8 @@ class App:
         self.discovery = Discovery(get_name=lambda: self.cfg["name"],
                                    get_shared_devices=self._shared_for_announce,
                                    on_peer=lambda p: self.ui_queue.put(("peer", p)),
-                                   log=lambda m: self.ui_queue.put(("log", m)))
+                                   log=lambda m: self.ui_queue.put(("log", m)),
+                                   on_message=lambda k, m, ip: self.ui_queue.put(("msg", (k, m, ip))))
         self.discovery.announce_enabled = bool(self.cfg["announce"])
         self.discovery.start()
 
@@ -103,15 +110,18 @@ class App:
         self.tab_share = ttk.Frame(nb, padding=10)
         self.tab_use = ttk.Frame(nb, padding=10)
         self.tab_settings = ttk.Frame(nb, padding=10)
+        self.tab_history = ttk.Frame(nb, padding=10)
         self.tab_diag = ttk.Frame(nb, padding=10)
         nb.add(self.tab_share, text="  Partager mes USB  ")
         nb.add(self.tab_use, text="  Utiliser un USB distant  ")
         nb.add(self.tab_settings, text="  Paramètres  ")
+        nb.add(self.tab_history, text="  Historique  ")
         nb.add(self.tab_diag, text="  Diagnostic & journal  ")
         self.notebook = nb
         self._build_share_tab()
         self._build_use_tab()
         self._build_settings_tab()
+        self._build_history_tab()
         self._build_diag_tab()
 
         self.statusbar = ttk.Label(self.root, text="Prêt.", relief="sunken", anchor="w", padding=(8, 2))
@@ -140,7 +150,7 @@ class App:
         frame, self.tree_local = self._tree(
             t, [("busid", "BUSID"), ("type", "Type"), ("desc", "Périphérique"), ("vidpid", "VID:PID"),
                 ("state", "État"), ("user", "Utilisé par"), ("auto", "Auto")],
-            [55, 175, 300, 80, 115, 160, 45], height=11)
+            [55, 170, 285, 80, 135, 160, 45], height=11)
         bar2 = ttk.Frame(t)
         bar2.pack(side="bottom", fill="x", pady=(6, 0))
         bar = ttk.Frame(t)
@@ -217,6 +227,10 @@ class App:
         ttk.Button(rbar, text="Connecter à ce PC", command=self._attach).pack(side="left", padx=6)
         self.var_auto = tk.BooleanVar(value=True)
         ttk.Checkbutton(rbar, text="Reconnexion auto", variable=self.var_auto).pack(side="left", padx=8)
+        rbar2 = ttk.Frame(right)
+        rbar2.pack(fill="x", pady=(4, 0))
+        ttk.Button(rbar2, text="Demander la libération", command=self._request_release).pack(side="left")
+        ttk.Button(rbar2, text="Connecter dès qu'il se libère", command=self._wait_free).pack(side="left", padx=6)
 
         qf = ttk.Labelframe(right, text="Qualité de connexion", padding=(8, 4))
         qf.pack(fill="x", pady=(8, 0))
@@ -283,6 +297,14 @@ class App:
                         variable=self.var_notif,
                         command=lambda: self.cfg.__setitem__("notifications", bool(self.var_notif.get()))
                         ).pack(anchor="w", pady=(4, 0))
+        urow = ttk.Frame(gen)
+        urow.pack(fill="x", pady=(4, 0))
+        self.var_updates = tk.BooleanVar(value=bool(self.cfg["check_updates"]))
+        ttk.Checkbutton(urow, text="Vérifier les mises à jour au démarrage", variable=self.var_updates,
+                        command=lambda: self.cfg.__setitem__("check_updates", bool(self.var_updates.get()))
+                        ).pack(side="left")
+        ttk.Button(urow, text="Vérifier maintenant",
+                   command=lambda: self._check_updates(manual=True)).pack(side="right")
 
         auto = ttk.Labelframe(left, text="Partage automatique au branchement", padding=8)
         auto.pack(fill="both", expand=True, pady=(8, 0))
@@ -327,6 +349,40 @@ class App:
             dev = next((d for d in self.local_devices if d.vidpid == vp), None)
             self.lst_auto.insert("end", f"{vp}   {self._display_name(dev) if dev else ''}".rstrip())
 
+    # -- Onglet historique ---------------------------------------------- #
+    def _build_history_tab(self):
+        t = self.tab_history
+        ttk.Label(t, foreground="#555", text="Qui a utilisé quel appareil, et quand. "
+                  "Enregistré automatiquement ; exportable vers Excel.").pack(fill="x", pady=(0, 6))
+        frame, self.tree_hist = self._tree(
+            t, [("date", "Date"), ("event", "Événement"), ("device", "Appareil"), ("pc", "PC"),
+                ("details", "Détails")], [160, 210, 240, 220, 200], height=14)
+        bar = ttk.Frame(t)
+        bar.pack(side="bottom", fill="x", pady=(8, 0))
+        frame.pack(fill="both", expand=True)
+        ttk.Button(bar, text="Exporter (Excel / CSV)…", command=self._export_history).pack(side="left")
+        ttk.Button(bar, text="Effacer l'historique", command=self._clear_history).pack(side="right")
+        for row in self.history.entries:
+            self.tree_hist.insert("", 0, values=row)
+
+    def hist(self, event, device="", pc="", details=""):
+        row = self.history.add(event, device, pc, details)
+        self.tree_hist.insert("", 0, values=row)
+
+    def _export_history(self):
+        from tkinter import filedialog
+        path = filedialog.asksaveasfilename(
+            parent=self.root, defaultextension=".csv", filetypes=[("CSV (Excel)", "*.csv")],
+            initialfile=time.strftime("historique-usb-%Y%m%d.csv"))
+        if path:
+            self.bg(lambda: self.history.export(path), lambda _: self.log(f"Historique exporté : {path}"),
+                    "Export de l'historique")
+
+    def _clear_history(self):
+        if messagebox.askyesno(APP_NAME, "Effacer tout l'historique d'utilisation ?"):
+            self.history.clear()
+            self.tree_hist.delete(*self.tree_hist.get_children())
+
     # -- Onglet diagnostic ---------------------------------------------- #
     def _build_diag_tab(self):
         t = self.tab_diag
@@ -344,6 +400,12 @@ class App:
             ttk.Button(links, text="Télécharger usbip-win2 (pour se connecter)",
                        command=lambda: webbrowser.open(backend.URL_USBIP_WIN2)).pack(side="left")
         ttk.Button(links, text="Revérifier", command=self._recheck_tools).pack(side="right")
+        links2 = ttk.Frame(box)
+        links2.pack(fill="x", pady=(6, 0))
+        ttk.Button(links2, text="Créer un rapport de dépannage", command=self._make_report).pack(side="left")
+        ttk.Button(links2, text="Ouvrir le dossier des journaux", command=self._open_log_dir).pack(side="left", padx=6)
+        ttk.Label(links2, foreground="#555",
+                  text="En cas de problème, envoyez le rapport (.zip créé sur le Bureau).").pack(side="left", padx=6)
 
         logf = ttk.Labelframe(t, text="Journal", padding=6)
         logf.pack(fill="both", expand=True, pady=(8, 0))
@@ -359,6 +421,7 @@ class App:
     # ================================================================== #
     def log(self, msg: str):
         line = time.strftime("%H:%M:%S ") + msg.rstrip()
+        self.logfile.write(line)
         self.txt_log.configure(state="normal")
         self.txt_log.insert("end", line + "\n")
         self.txt_log.see("end")
@@ -404,6 +467,8 @@ class App:
                     self._render_local(*payload)
                 elif kind == "notify":
                     self.notify(payload)
+                elif kind == "msg":
+                    self._on_app_message(*payload)
         except queue.Empty:
             pass
         self.root.after(100, self._process_queue)
@@ -477,6 +542,8 @@ class App:
 
     def _initial_load(self):
         self.log(f"{APP_NAME} {__version__} démarré.")
+        if self.cfg["check_updates"]:
+            self.root.after(4000, self._check_updates)
         if not self.server.available():
             self.log("Outil serveur absent : " + self.server.tool_status())
         if not self.client.available():
@@ -622,9 +689,11 @@ class App:
         for busid, ip in users.items():
             if old_users.get(busid) != ip:
                 self.notify(f"{names.get(busid, busid)} est maintenant utilisé par {self._peer_name(ip)}")
+                self.hist("Utilisé à distance", names.get(busid, busid), self._peer_name(ip))
         for busid, ip in old_users.items():
             if busid not in users:
                 self.notify(f"{names.get(busid, busid)} n'est plus utilisé par {self._peer_name(ip)}")
+                self.hist("Libéré", names.get(busid, busid), self._peer_name(ip))
 
         sel = self._selected(self.tree_local)
         self.tree_local.delete(*self.tree_local.get_children())
@@ -709,8 +778,12 @@ class App:
             func = lambda: self.server.unshare(busid)  # noqa: E731
             what = f"Arrêt du partage de {busid}"
 
+        dev = next((d for d in self.local_devices if d.busid == busid), None)
+        name = self._display_name(dev) if dev else busid
+
         def done(out):
             self.log(f"{what} : OK" + (f"\n{out}" if out else ""))
+            self.hist("Partage activé" if share else "Partage arrêté", name, "", "forcé" if force else "")
             self.refresh_local()
         self.bg(func, done, what)
 
@@ -793,6 +866,7 @@ class App:
         if in_use and old and old.level >= 2 and q.level <= 1:
             self.notify(f"ATTENTION : connexion {q.label.lower()} avec {self._peer_name(host)} "
                         f"({q.detail}). Évitez toute opération d'écriture sur le véhicule.")
+            self.hist("Qualité dégradée", "", self._peer_name(host), q.detail)
         elif in_use and old and old.level <= 1 and q.level >= 2:
             self.log(f"Connexion avec {host} redevenue {q.label.lower()} ({q.detail}).")
         if self.tree_peers.exists(host):
@@ -984,6 +1058,7 @@ class App:
 
         def done(out):
             self.notify(f"Connecté : {desc} ({self._peer_name(host)})")
+            self.hist("Connecté ici", desc, self._peer_name(host))
             if out:
                 self.log(out)
             if auto:
@@ -1034,8 +1109,187 @@ class App:
 
         def done(out):
             self.notify(f"Déconnecté : {item.description if item else 'port ' + port}")
+            self.hist("Déconnecté", item.description if item else f"port {port}",
+                      self._peer_name(item.host) if item else "")
             self.refresh_imported()
         self.bg(lambda: self.client.detach(port), done, f"Déconnexion du port {port}")
+
+    # -- demande de libération / file d'attente -------------------------- #
+    def _selected_remote(self):
+        host = self.current_host
+        busid = self._selected(self.tree_remote)
+        if not host or not busid:
+            messagebox.showinfo(APP_NAME, "Sélectionnez un PC puis un périphérique.")
+            return None
+        return host, busid, self.tree_remote.item(busid, "values")[2]
+
+    def _wait_free(self, quiet=False):
+        sel = self._selected_remote()
+        if not sel:
+            return
+        host, busid, desc = sel
+        self.cfg.remember(host, busid, desc)
+        if not quiet:
+            self.log(f"En attente : « {desc} » sera connecté dès qu'il sera libre.")
+            self.hist("Mis en attente", desc, self._peer_name(host))
+        self.refresh_imported()
+
+    def _request_release(self):
+        sel = self._selected_remote()
+        if not sel:
+            return
+        host, busid, desc = sel
+        self.discovery.send_message(host, "release_request", busid=busid, device=desc)
+        self._wait_free(quiet=True)
+        self.log(f"Demande de libération de « {desc} » envoyée à {self._peer_name(host)}. "
+                 "Il sera connecté ici dès qu'il sera libéré.")
+        self.hist("Demande de libération envoyée", desc, self._peer_name(host))
+
+    def _on_app_message(self, kind, msg, ip):
+        busid = str(msg.get("busid", ""))
+        requester = f"{msg.get('name', '')} ({ip})" if msg.get("name") else ip
+        if kind == "release_reply":
+            device = str(msg.get("device", busid))
+            if msg.get("accepted"):
+                self.notify(f"{requester} a libéré « {device} ». Connexion en cours…")
+                self.hist("Libération acceptée", device, requester)
+            else:
+                self.notify(f"{requester} a refusé de libérer « {device} » pour le moment.")
+                self.hist("Libération refusée", device, requester, str(msg.get("reason", "")))
+            return
+        # kind == "release_request" : quelqu'un veut un appareil que nous partageons
+        dev = next((d for d in self.local_devices
+                    if d.busid == busid and (d.shared or busid in self.users)), None)
+        if dev is None or (ip, busid) in self._pending_requests:
+            return
+        name = self._display_name(dev)
+        user = self.users.get(busid)
+        if not user:
+            self.discovery.send_message(ip, "release_reply", busid=busid, device=name, accepted=True)
+            return
+        if user == ip:
+            return
+        self._pending_requests.add((ip, busid))
+        self.hist("Demande de libération reçue", name, requester, f"utilisé par {self._peer_name(user)}")
+        self.notify(f"{requester} demande à utiliser « {name} »")
+        self._release_dialog(ip, requester, dev, name, user)
+
+    def _release_dialog(self, ip, requester, dev, name, user):
+        win = tk.Toplevel(self.root)
+        win.title(APP_NAME)
+        win.resizable(False, False)
+        win.attributes("-topmost", True)
+        frm = ttk.Frame(win, padding=16)
+        frm.pack(fill="both", expand=True)
+        ttk.Label(frm, text="Demande de libération", font=("Segoe UI", 12, "bold")).pack(anchor="w")
+        ttk.Label(frm, justify="left", wraplength=420,
+                  text=f"{requester} demande à utiliser « {name} ».\n\n"
+                       f"Il est actuellement utilisé par {self._peer_name(user)}.\n"
+                       "Libérer l'appareil le déconnectera de ce PC (comme un débranchement).").pack(
+            anchor="w", pady=(8, 0))
+        lbl = ttk.Label(frm, foreground="#555")
+        lbl.pack(anchor="w", pady=(8, 0))
+        row = ttk.Frame(frm)
+        row.pack(fill="x", pady=(12, 0))
+        state = {"left": RELEASE_TIMEOUT, "done": False}
+
+        def finish(accept: bool, reason=""):
+            if state["done"]:
+                return
+            state["done"] = True
+            self._pending_requests.discard((ip, dev.busid))
+            win.destroy()
+            if accept:
+                def ok(_):
+                    self.discovery.send_message(ip, "release_reply", busid=dev.busid, device=name, accepted=True)
+                    self.hist("Libération acceptée", name, requester)
+                    self.refresh_local()
+
+                def release():
+                    try:
+                        return self.server.release(dev.busid)
+                    except CommandError:
+                        self.discovery.send_message(ip, "release_reply", busid=dev.busid, device=name,
+                                                    accepted=False, reason="échec de la libération")
+                        raise
+                self.bg(release, ok, "Libération de l'appareil")
+            else:
+                self.discovery.send_message(ip, "release_reply", busid=dev.busid, device=name,
+                                            accepted=False, reason=reason)
+                self.hist("Libération refusée", name, requester, reason)
+
+        def tick():
+            if state["done"]:
+                return
+            if state["left"] <= 0:
+                finish(False, "pas de réponse")
+                return
+            lbl.configure(text=f"Refus automatique dans {state['left']} s")
+            state["left"] -= 1
+            win.after(1000, tick)
+
+        ttk.Button(row, text="Libérer", command=lambda: finish(True)).pack(side="right")
+        ttk.Button(row, text="Refuser", command=lambda: finish(False, "refusé")).pack(side="right", padx=6)
+        win.protocol("WM_DELETE_WINDOW", lambda: finish(False, "refusé"))
+        win.update_idletasks()
+        if self.root.state() == "withdrawn":
+            x = (win.winfo_screenwidth() - win.winfo_width()) // 2
+            y = (win.winfo_screenheight() - win.winfo_height()) // 3
+        else:
+            x = self.root.winfo_rootx() + (self.root.winfo_width() - win.winfo_width()) // 2
+            y = self.root.winfo_rooty() + (self.root.winfo_height() - win.winfo_height()) // 3
+        win.geometry(f"+{max(x, 0)}+{max(y, 0)}")
+        win.lift()
+        win.focus_force()
+        tick()
+
+    # -- mises à jour / rapport ------------------------------------------ #
+    def _check_updates(self, manual=False):
+        def done(info):
+            if not info:
+                if manual:
+                    messagebox.showinfo(APP_NAME, f"Vous avez la dernière version ({__version__}).")
+                return
+            self.notify(f"Nouvelle version disponible : {info['version']}")
+            if not messagebox.askyesno(APP_NAME, f"Une nouvelle version est disponible : {info['version']} "
+                                                 f"(vous avez {__version__}).\n\nL'installer maintenant ?"):
+                return
+            if updater.can_self_update() and info.get("url"):
+                self.bg(lambda: updater.install(info["url"]),
+                        lambda _: (self.hist("Mise à jour installée", "", "", info["version"]), self._quit()),
+                        "Téléchargement de la mise à jour")
+            else:
+                webbrowser.open(updater.RELEASE_PAGE)
+
+        def get():
+            try:
+                return updater.check()
+            except Exception as e:  # noqa: BLE001
+                if manual:
+                    raise CommandError(f"Impossible de vérifier les mises à jour : {e}")
+                return None
+        self.bg(get, done, "Vérification des mises à jour" if manual else "")
+
+    def _make_report(self):
+        extra = self.txt_log.get("1.0", "end")[-20000:]
+
+        def done(path):
+            self.log(f"Rapport créé : {path}")
+            if backend.IS_WINDOWS:
+                import subprocess
+                subprocess.Popen(["explorer", "/select,", path])
+            messagebox.showinfo(APP_NAME, f"Rapport créé :\n{path}\n\nEnvoyez ce fichier pour obtenir de l'aide.")
+        self.bg(lambda: report.build(self.server, self.client, "Journal de la session :\n" + extra),
+                done, "Création du rapport")
+
+    def _open_log_dir(self):
+        from .config import config_dir
+        folder = config_dir()
+        if backend.IS_WINDOWS:
+            import os
+            os.startfile(folder)  # noqa: S606
+        else:
+            webbrowser.open("file://" + folder)
 
     def _clear_auto(self):
         self.cfg["auto_reconnect"] = []
@@ -1062,7 +1316,9 @@ class App:
                 self._reconnecting.add(key)
                 try:
                     self.client.attach(*key)
-                    self.ui_queue.put(("notify", f"Reconnexion automatique : {e.get('desc', '')} ({key[0]})"))
+                    self.ui_queue.put(("notify", f"Connecté automatiquement : {e.get('desc', '')} ({key[0]})"))
+                    self.ui_queue.put(("call", lambda e=e, key=key: self.hist(
+                        "Connecté automatiquement", e.get("desc", ""), self._peer_name(key[0]))))
                     self.ui_queue.put(("call", lambda: self.refresh_imported(quiet=True)))
                 except CommandError:
                     pass  # l'appareil est peut-être utilisé par un autre PC : on réessaiera

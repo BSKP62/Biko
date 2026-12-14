@@ -6,6 +6,10 @@ import os
 import socket
 
 
+def config_dir() -> str:
+    return os.path.dirname(_config_path())
+
+
 def _config_path() -> str:
     if os.name == "nt":
         base = os.environ.get("APPDATA") or os.path.expanduser("~")
@@ -28,6 +32,7 @@ DEFAULTS = {
     "allowed_ips": [],        # IP autorisées si access_mode == "list"
     "minimize_to_tray": True,
     "notifications": True,
+    "check_updates": True,
 }
 
 

@@ -46,10 +46,18 @@ physiquement**, même si les deux PC sont à des kilomètres l'un de l'autre.
 | **Contrôle d'accès** : tout le réseau Radmin ou seulement les PC autorisés (pare-feu Windows) | Paramètres |
 | **Démarrage avec Windows**, réduit, sans demande d'autorisation à chaque fois | Paramètres |
 | **Icône près de l'horloge** et **notifications** (connexion, déconnexion, appareil pris, qualité dégradée) | Paramètres |
+| **Demander la libération** d'un appareil occupé : l'autre PC reçoit une fenêtre « Libérer / Refuser » (refus automatique après 60 s) | Utiliser un USB distant |
+| **Connecter dès qu'il se libère** : file d'attente, connexion automatique dès que l'appareil est libre | Utiliser un USB distant |
+| **Historique d'utilisation** (qui, quoi, quand), export vers Excel | Historique |
+| **Mises à jour automatiques** : vérification au démarrage, installation en un clic | Paramètres |
+| **Rapport de dépannage** : un .zip sur le Bureau, avec le journal et l'état des outils, à envoyer en cas de problème | Diagnostic & journal |
+| **Journal enregistré** sur le disque (`%APPDATA%\USBShareRadmin`) | Diagnostic & journal |
 
 ![Partager mes USB](docs/capture-partager.png)
 
 ![Paramètres](docs/capture-parametres.png)
+
+![Historique](docs/capture-historique.png)
 
 ## Installation (Windows 10 / 11)
 
@@ -176,6 +184,9 @@ usbshare/
   devices.py    reconnaissance du type d'appareil
   tray.py       icône près de l'horloge + notifications (pystray)
   autostart.py  démarrage avec Windows (Planificateur de tâches)
+  history.py    historique d'utilisation (CSV) + journal sur disque
+  updater.py    vérification / installation des mises à jour (GitHub)
+  report.py     rapport de dépannage (.zip)
   discovery.py  découverte automatique (UDP 32401, JSON)
   netutil.py    détection de l'IP Radmin, test de port
   config.py     préférences (%APPDATA%\USBShareRadmin\config.json)

@@ -52,3 +52,69 @@ class ConfigTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class V12Tests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        os.environ["APPDATA"] = self.tmp
+        os.environ["XDG_CONFIG_HOME"] = self.tmp
+
+    def test_versions(self):
+        from usbshare import updater
+        self.assertEqual(updater.parse_version("USB Share Radmin 1.2.0"), (1, 2, 0))
+        self.assertIsNone(updater.parse_version("USB Share Radmin (dernière version)"))
+        self.assertTrue(updater.is_newer("1.10.0", "1.9.3"))
+        self.assertFalse(updater.is_newer("1.2.0", "1.2.0"))
+        self.assertFalse(updater.is_newer("", "1.2.0"))
+
+    def test_history(self):
+        from usbshare.history import History
+        h = History(self.tmp)
+        h.add("Connecté ici", "Valise diag", "Garage (26.1.2.3)", "")
+        h.add("Déconnecté", "Valise diag", "Garage (26.1.2.3)")
+        h2 = History(self.tmp)                       # relu depuis le disque
+        self.assertEqual([e[1] for e in h2.entries], ["Connecté ici", "Déconnecté"])
+        dest = os.path.join(self.tmp, "export.csv")
+        h2.export(dest)
+        with open(dest, encoding="utf-8-sig") as f:
+            text = f.read()
+        self.assertIn("date;evenement;appareil;pc;details", text)
+        self.assertIn("Valise diag", text)
+        h2.clear()
+        self.assertEqual(History(self.tmp).entries, [])
+
+    def test_release_message_roundtrip(self):
+        import json
+        import socket
+        import time
+        from usbshare.discovery import Discovery, DISCOVERY_PORT, MAGIC
+        got = []
+        d = Discovery(lambda: "Serveur", lambda: [], lambda p: None,
+                      on_message=lambda k, m, ip: got.append((k, m, ip)))
+        self.assertTrue(d.start())
+        try:
+            c = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            c.sendto(json.dumps({"magic": MAGIC, "t": "release_request", "name": "Client",
+                                 "busid": "2-3", "device": "Valise"}).encode(), ("127.0.0.1", DISCOVERY_PORT))
+            c.sendto(json.dumps({"magic": MAGIC, "t": "evil"}).encode(), ("127.0.0.1", DISCOVERY_PORT))
+            time.sleep(0.5)
+        finally:
+            d.stop()
+        self.assertEqual(len(got), 1)
+        self.assertEqual(got[0][0], "release_request")
+        self.assertEqual(got[0][1]["busid"], "2-3")
+        with self.assertRaises(ValueError):
+            d.send_message("127.0.0.1", "evil")
+
+    def test_report(self):
+        import zipfile
+        from usbshare import backend, report
+        from usbshare.history import LogFile
+        LogFile().write("12:00:00 test")
+        path = report.build(backend.ServerBackend(), backend.ClientBackend(), "extra", dest_dir=self.tmp)
+        with zipfile.ZipFile(path) as z:
+            names = z.namelist()
+            self.assertIn("diagnostic.txt", names)
+            self.assertIn("usbshare.log", names)
+            self.assertIn("USB Share Radmin", z.read("diagnostic.txt").decode())

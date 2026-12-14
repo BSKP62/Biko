@@ -119,6 +119,34 @@ def tray_test():
 
 
 check("Icône de notification", tray_test)
+
+
+def updates_check():
+    from usbshare import updater
+    info = updater.check()
+    return f"version locale {updater.__version__} ; plus récente disponible : {info and info['version']}"
+
+
+check("Vérification des mises à jour (API GitHub)", updates_check, required=False)
+
+
+def report_test():
+    import zipfile
+    from usbshare import report
+    from usbshare.history import History, LogFile
+    History().add("Test", "Valise", "PC-Test")
+    LogFile().write("ligne de test")
+    path = report.build(server, client, "test", dest_dir=OUT)
+    with zipfile.ZipFile(path) as z:
+        names = z.namelist()
+        diag = z.read("diagnostic.txt").decode("utf-8", "replace")
+    os.replace(path, os.path.join(OUT, "smoke-rapport.zip"))
+    if "usbipd-win" not in diag:
+        raise RuntimeError("rapport incomplet")
+    return f"{names} ; {len(diag)} caractères"
+
+
+check("Rapport de dépannage", report_test)
 check("Types d'appareils", lambda: [(d.busid, __import__("usbshare.devices", fromlist=["x"]).classify(
     d.vidpid, d.description).label) for d in server.list_devices()])
 check("Client -> usbip list -r 127.0.0.1 (brut)", lambda: backend.run(

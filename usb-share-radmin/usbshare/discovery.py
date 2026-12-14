@@ -20,6 +20,8 @@ MAGIC = "usbshare-radmin/1"
 ANNOUNCE_INTERVAL = 5.0
 PEER_TIMEOUT = 20.0
 MAX_DEVICES = 12
+# Messages applicatifs autorisés entre PC (en plus de query/announce)
+APP_MESSAGES = {"release_request", "release_reply"}
 
 
 @dataclass
@@ -32,12 +34,14 @@ class Peer:
 
 
 class Discovery:
-    def __init__(self, get_name, get_shared_devices, on_peer, log=print):
+    def __init__(self, get_name, get_shared_devices, on_peer, log=print, on_message=None):
         """
         get_name()           -> nom de ce PC
         get_shared_devices() -> liste de dict {"busid", "desc"} actuellement partagés
         on_peer(Peer)        -> appelé (depuis un thread) à chaque annonce reçue
+        on_message(kind, msg, ip) -> appelé pour les messages applicatifs (APP_MESSAGES)
         """
+        self.on_message = on_message
         self.get_name = get_name
         self.get_shared_devices = get_shared_devices
         self.on_peer = on_peer
@@ -106,6 +110,14 @@ class Discovery:
         for t in targets:
             self._send(data, t)
 
+    def send_message(self, host: str, kind: str, **fields):
+        """Envoie un message applicatif (ex. demande de libération) à `host`."""
+        if kind not in APP_MESSAGES:
+            raise ValueError(kind)
+        msg = {"magic": MAGIC, "t": kind, "name": self.get_name()[:40]}
+        msg.update({k: (str(v)[:80] if isinstance(v, str) else v) for k, v in fields.items()})
+        self._send(json.dumps(msg, ensure_ascii=False).encode("utf-8"), host)
+
     def query(self, host: str):
         """Demande directement à `host` ce qu'il partage."""
         self._send(self._payload("query"), host)
@@ -156,5 +168,10 @@ class Discovery:
                             sharing=bool(msg.get("sharing", True)))
                 try:
                     self.on_peer(peer)
+                except Exception:
+                    pass
+            elif kind in APP_MESSAGES and self.on_message:
+                try:
+                    self.on_message(kind, msg, ip)
                 except Exception:
                     pass
