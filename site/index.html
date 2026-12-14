@@ -10,6 +10,9 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
 <!-- End Google Tag Manager -->
 <meta charset="utf-8">
 <script>document.documentElement.classList.add("js")</script>
+<script type="importmap">
+{"imports":{"three":"./assets/three160.module.js","three/examples/jsm/loaders/SVGLoader.js":"./assets/SVGLoader.js"}}
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Bskshop – Diagnostic auto à distance, reprogrammation moteur et codage</title>
 <meta name="claude:search" content="Site de Bskshop : diagnostic auto à distance (CLIP, ODIS, Diagbox), reprogrammation moteur Stage 1, 2, 3, FAP, EGR, AdBlue, IMMO off, DTC off. Héros 3D Three.js : trois véhicules (Peugeot, Renault, Audi) en panneaux flottants ; la caméra traverse les voitures au défilement (effet de profondeur). Version statique responsive sur mobile.">
@@ -201,6 +204,26 @@ header.scrolled{background:rgba(14,17,22,.85);-webkit-backdrop-filter:blur(14px)
   .diag-hud{position:static;transform:none}.diag-readout{display:none}.diag-cue{display:none}}
 @media (prefers-reduced-motion:reduce){.diag-readout .bar,.diag-fallback::after{animation:none}}
 
+/* ===== SIGNATURE VERRE 3D (objet en verre optique réactif) ===== */
+#glass{position:relative;height:200vh;background:
+  radial-gradient(120% 90% at 30% 20%,rgba(255,176,32,.10),transparent 55%),
+  radial-gradient(120% 90% at 78% 85%,rgba(61,155,255,.12),transparent 60%),#080A0F}
+.glass-wrap{position:sticky;top:0;height:100vh;height:100svh;overflow:hidden;display:grid;place-items:center}
+.glass-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity 1s ease}
+.glass-on .glass-canvas{opacity:1}
+.glass-copy{position:absolute;z-index:2;left:clamp(1.3rem,6vw,5rem);top:50%;transform:translateY(-50%);text-align:left;max-width:30rem;pointer-events:none}
+.glass-copy .kicker{display:inline-block;font:600 .72rem/1 var(--body);letter-spacing:.3em;text-transform:uppercase;color:var(--accent);margin-bottom:1rem;text-shadow:0 2px 16px rgba(0,0,0,.8)}
+.glass-copy h2{font:800 clamp(2.4rem,7vw,5rem)/.98 var(--display);margin:0 0 1rem;text-shadow:0 6px 40px rgba(0,0,0,.7)}
+.glass-copy h2 span{color:var(--muted)}
+.glass-copy p{color:var(--muted);margin:0;text-shadow:0 2px 16px rgba(0,0,0,.85)}
+/* repli (mobile / sans WebGL / mouvement réduit) : emblème en verre statique */
+.glass-fallback{position:absolute;z-index:1;width:min(42vw,340px);filter:drop-shadow(0 24px 60px rgba(61,155,255,.35));opacity:.9}
+.glass-on .glass-fallback{display:none}
+.glass-fallback svg{width:100%;height:auto;display:block}
+@media (max-width:760px){#glass{height:auto}.glass-wrap{position:static;height:auto;min-height:78vh;padding:4rem 0}
+  .glass-fallback{position:static;margin:0 auto 2rem;width:min(60vw,240px)}
+  .glass-copy{position:static;transform:none;left:auto;top:auto;text-align:center;max-width:36rem;margin:0 auto}}
+
 /* révélations */
 .js .reveal{opacity:0;transform:translateY(26px);transition:opacity .7s cubic-bezier(.2,.7,.2,1),transform .7s cubic-bezier(.2,.7,.2,1)}
 .js .reveal.in{opacity:1;transform:none}
@@ -272,6 +295,26 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     <figure class="hs-fig"><img src="assets/car-audi.jpg" alt="Audi RS6 Avant grise" loading="lazy" decoding="async"><figcaption><small>VAG · ODIS</small>Audi RS6 Avant</figcaption></figure>
   </div>
 </div>
+
+<!-- SIGNATURE VERRE 3D : éclair en verre optique (réfraction + dispersion), réactif souris/scroll -->
+<section id="glass" aria-label="Signature BSK Performance">
+  <div class="glass-wrap">
+    <div class="glass-fallback" aria-hidden="true">
+      <svg viewBox="0 0 1000 1000" xmlns="http://www.w3.org/2000/svg">
+        <defs><linearGradient id="gqg" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#6fe9ff"/><stop offset=".5" stop-color="#dfefff"/><stop offset="1" stop-color="#ffb020"/>
+        </linearGradient></defs>
+        <path fill-rule="evenodd" fill="url(#gqg)" fill-opacity=".92" d="M551.0 196.0 L550.8 191.9 L549.9 188.0 L548.2 184.3 L545.8 181.1 L542.8 178.4 L539.3 176.4 L535.4 175.1 L531.4 174.6 L527.4 174.9 L523.5 176.1 L520.0 177.9 L516.8 180.5 L514.3 183.6 L317.5 483.1 L315.5 486.9 L314.4 491.1 L314.3 495.4 L315.0 499.6 L316.6 503.6 L319.1 507.1 L322.2 510.0 L325.9 512.2 L329.9 513.6 L334.2 514.1 L445.9 514.1 L450.3 514.5 L454.4 515.9 L458.1 518.2 L461.3 521.2 L463.7 524.8 L465.3 528.9 L465.9 533.2 L465.6 537.6 L421.2 788.8 L420.9 793.0 L421.5 797.1 L422.9 801.1 L425.1 804.6 L428.0 807.6 L431.4 810.0 L435.3 811.5 L439.4 812.3 L443.5 812.1 L447.6 811.2 L451.4 809.4 L454.7 806.8 L457.4 803.6 L685.7 470.3 L687.8 466.5 L688.9 462.3 L689.2 458.0 L688.5 453.7 L686.9 449.7 L684.5 446.1 L681.4 443.1 L677.6 440.9 L673.5 439.5 L669.2 439.0 L555.9 439.0 L551.9 438.6 L548.0 437.4 L544.4 435.4 L541.3 432.7 L538.8 429.4 L537.1 425.7 L536.1 421.7 L536.0 417.7 Z"/>
+      </svg>
+    </div>
+    <canvas class="glass-canvas" aria-hidden="true"></canvas>
+    <div class="glass-copy">
+      <span class="kicker">BSK Performance</span>
+      <h2>La performance,<br><span>à l’état pur.</span></h2>
+      <p>Diagnostic, reprogrammation et optimisation moteur — l’expertise BSK, taillée dans le moindre détail.</p>
+    </div>
+  </div>
+</section>
 
 <!-- SCÈNE DIAGNOSTIC 3D : ECU, circuits, flux de données, hologramme (réactif souris/scroll) -->
 <section id="diag3d" aria-label="Système de diagnostic 3D">
@@ -650,6 +693,87 @@ if(fine&&!reduce){document.querySelectorAll('.card').forEach(function(card){
 [].slice.call(document.querySelectorAll('.hs-fig')).forEach(function(fig){
   var t=null;fig.addEventListener('click',function(){fig.classList.add('pop');clearTimeout(t);t=setTimeout(function(){fig.classList.remove('pop');},700);});});
 })();
+</script>
+<script type="module">
+/* ===== SIGNATURE VERRE 3D : éclair en verre optique (réfraction + dispersion) — moteur r160 ===== */
+import * as THREE from 'three';
+import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader.js';
+(async function(){
+  var sec=document.getElementById('glass');if(!sec)return;
+  var cv=sec.querySelector('.glass-canvas'),wrap=sec.querySelector('.glass-wrap');if(!cv||!wrap)return;
+  if(matchMedia('(prefers-reduced-motion:reduce)').matches||matchMedia('(max-width:760px)').matches||matchMedia('(pointer:coarse)').matches)return;
+  var renderer;try{renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true,powerPreference:'high-performance'});}catch(e){return;}
+  renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
+  renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.08;
+  var scene=new THREE.Scene();
+  var camera=new THREE.PerspectiveCamera(42,1,.1,100);camera.position.set(0,0,7);
+
+  function createGlassEnvironment(){
+    var studio=new THREE.Scene();studio.background=new THREE.Color('#080b10');
+    var panels=[[2.8,8,-4,2,3,'#ffffff',2.6],[0.65,7,3,1,2,'#dceeff',4.0],[5,0.7,0,5,-1,'#ffffff',3.5],[0.5,6,-2,0,-4,'#a78bfa',3.0],[1.0,5,3,-1,-3,'#ffc2e0',2.4],[4,0.35,0,-3,3,'#92bbff',3.0],[0.16,5,-3,0,2,'#ffffff',5.0],[0.35,4,4,0,-2,'#ffb36b',2.0]];
+    for(var i=0;i<panels.length;i++){var pp=panels[i];
+      var panel=new THREE.Mesh(new THREE.PlaneGeometry(pp[0],pp[1]),new THREE.MeshBasicMaterial({color:new THREE.Color(pp[5]).multiplyScalar(pp[6]),side:THREE.DoubleSide}));
+      panel.position.set(pp[2],pp[3],pp[4]);panel.lookAt(0,0,0);studio.add(panel);}
+    var pmrem=new THREE.PMREMGenerator(renderer);scene.environment=pmrem.fromScene(studio,0.025,0.1,100).texture;
+    studio.traverse(function(o){if(o.isMesh){o.geometry.dispose();o.material.dispose();}});pmrem.dispose();
+  }
+  function createGlassMaterial(){
+    var glass=new THREE.MeshPhysicalMaterial({color:'#fafcff',metalness:0.0,roughness:0.025,transmission:1.0,thickness:0.48,ior:1.46,attenuationColor:new THREE.Color('#edf7ff'),attenuationDistance:8.0,clearcoat:0.65,clearcoatRoughness:0.018,iridescence:0.60,iridescenceIOR:1.3,iridescenceThicknessRange:[100,420],envMapIntensity:1.10,side:THREE.DoubleSide});
+    glass.onBeforeCompile=function(shader){
+      shader.uniforms.uChromaticSpread={value:0.02};
+      shader.fragmentShader='uniform float uChromaticSpread;\n'+shader.fragmentShader;
+      var transmission=THREE.ShaderChunk.transmission_fragment.replace(/vec4 transmitted = getIBLVolumeRefraction\([\s\S]*?\);/,
+        'float chromaticSpread = uChromaticSpread * mix(0.35, 1.0, smoothstep(0.15, 0.85, 1.0 - abs(dot(n, v))));\n'+
+        'vec4 transmitted = getIBLVolumeRefraction( n, v, material.roughness, material.diffuseColor, material.specularColor, material.specularF90, pos, modelMatrix, viewMatrix, projectionMatrix, material.ior, material.thickness, material.attenuationColor, material.attenuationDistance );\n'+
+        'vec4 transmittedRed = getIBLVolumeRefraction( n, v, material.roughness, material.diffuseColor, material.specularColor, material.specularF90, pos, modelMatrix, viewMatrix, projectionMatrix, material.ior - chromaticSpread, material.thickness, material.attenuationColor, material.attenuationDistance );\n'+
+        'vec4 transmittedBlue = getIBLVolumeRefraction( n, v, material.roughness, material.diffuseColor, material.specularColor, material.specularF90, pos, modelMatrix, viewMatrix, projectionMatrix, material.ior + chromaticSpread, material.thickness, material.attenuationColor, material.attenuationDistance );\n'+
+        'transmitted = vec4(transmittedRed.r, transmitted.g, transmittedBlue.b, (transmittedRed.a + transmitted.a + transmittedBlue.a) / 3.0);');
+      shader.fragmentShader=shader.fragmentShader.replace('#include <transmission_fragment>',transmission);
+    };
+    glass.customProgramCacheKey=function(){return 'bsk-glass-dispersion-v1';};
+    return glass;
+  }
+  createGlassEnvironment();
+
+  /* halo radial doux et coloré DERRIÈRE l'éclair (bords transparents) : le verre le réfracte et glow */
+  var bgC=document.createElement('canvas');bgC.width=bgC.height=256;var bx=bgC.getContext('2d');
+  var bgG=bx.createRadialGradient(128,112,10,128,128,150);
+  bgG.addColorStop(0,'rgba(150,205,255,.95)');bgG.addColorStop(.45,'rgba(80,140,230,.55)');bgG.addColorStop(.75,'rgba(217,138,31,.28)');bgG.addColorStop(1,'rgba(10,14,22,0)');
+  bx.fillStyle=bgG;bx.fillRect(0,0,256,256);
+  var bgTex=new THREE.CanvasTexture(bgC);bgTex.colorSpace=THREE.SRGBColorSpace;
+  var bgPlane=new THREE.Mesh(new THREE.PlaneGeometry(9,9),new THREE.MeshBasicMaterial({map:bgTex,transparent:true,depthWrite:false}));
+  bgPlane.position.set(1.7,0.1,-3.2);scene.add(bgPlane);
+  scene.add(new THREE.AmbientLight(0xffffff,.4));
+  var dl=new THREE.DirectionalLight(0xffffff,1.1);dl.position.set(3,4,6);scene.add(dl);
+
+  var svg=await (await fetch('assets/bolt.svg')).text();
+  var data=new SVGLoader().parse(svg);var shapes=[];
+  data.paths.forEach(function(p){SVGLoader.createShapes(p).forEach(function(s){shapes.push(s);});});
+  var geo=new THREE.ExtrudeGeometry(shapes,{depth:170,bevelEnabled:true,bevelThickness:26,bevelSize:22,bevelSegments:4,curveSegments:14});
+  geo.scale(1,-1,1);geo.center();geo.computeVertexNormals();
+  var bolt=new THREE.Mesh(geo,createGlassMaterial());bolt.scale.setScalar(1/225);
+  var holder=new THREE.Group();holder.add(bolt);scene.add(holder);holder.position.set(1.7,0.1,0);
+
+  var tp=0,prog=0,mx=0,my=0,smx=0,smy=0,run=false;
+  function size(){var w=wrap.clientWidth||innerWidth,h=wrap.clientHeight||innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
+  function onScroll(){var r=sec.getBoundingClientRect();var tot=sec.offsetHeight-innerHeight;tp=tot>0?Math.min(1,Math.max(0,(-r.top)/tot)):0;}
+  addEventListener('scroll',onScroll,{passive:true});
+  addEventListener('resize',function(){size();onScroll();});
+  wrap.addEventListener('pointermove',function(e){var r=wrap.getBoundingClientRect();mx=(e.clientX-r.left)/r.width-.5;my=(e.clientY-r.top)/r.height-.5;},{passive:true});
+  size();onScroll();sec.classList.add('glass-on');
+  var io=new IntersectionObserver(function(en){run=en[0].isIntersecting&&!document.hidden;if(run)loop();},{threshold:.01});io.observe(sec);
+  document.addEventListener('visibilitychange',function(){if(document.hidden)run=false;else{onScroll();var b=sec.getBoundingClientRect();if(b.bottom>0&&b.top<innerHeight){run=true;loop();}}});
+
+  function loop(){
+    if(!run)return;requestAnimationFrame(loop);
+    prog+=(tp-prog)*.07;smx+=(mx-smx)*.06;smy+=(my-smy)*.06;
+    holder.rotation.y=smx*0.9+prog*Math.PI*0.6+performance.now()*0.00005;
+    holder.rotation.x=-smy*0.5+Math.sin(prog*Math.PI)*0.1;
+    holder.position.y=0.1+Math.sin(performance.now()*0.0008)*0.12;
+    camera.position.z=7-prog*1.1;
+    renderer.render(scene,camera);
+  }
+})().catch(function(e){console.error('glass3d',e);});
 </script>
 </body>
 </html>
