@@ -372,6 +372,18 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   </ol>
 </section>
 
+<!-- SHOWCASE VIDÉO 2 : Lamborghini Urus -->
+<section id="showcase">
+  <h2 class="reveal">Toutes les marques, même les plus exigeantes</h2>
+  <p class="reveal" style="color:var(--muted);max-width:52ch;margin:.4rem 0 0">Du diagnostic à l’optimisation — citadines, SUV et sportives, un travail précis et maîtrisé.</p>
+  <figure class="video-frame reveal" style="margin-top:1.6rem">
+    <span class="video-badge">En atelier</span>
+    <video id="urusVideo" muted loop playsinline preload="none" poster="assets/car-urus-poster.jpg" aria-label="Lamborghini Urus en atelier BSK Performance">
+      <source src="assets/car-urus.mp4" type="video/mp4">
+    </video>
+  </figure>
+</section>
+
 <!-- AVIS CLIENTS — exemples de démonstration : à remplacer par vos vrais avis (Google / Facebook) -->
 <section id="avis">
   <div class="avis-head">
@@ -552,18 +564,16 @@ if(fine&&!reduce){document.querySelectorAll('.card').forEach(function(card){
   card.addEventListener('pointerenter',function(){card.classList.add('lift');});
   card.addEventListener('pointerleave',function(){card.classList.remove('lift');rx=ry=0;card.style.transform='';});});}
 
-/* héros vidéo : lecture seulement quand visible ; respect de prefers-reduced-motion */
-var rsv=document.getElementById('rsVideo');
-if(rsv){
-  if(reduce){ rsv.setAttribute('controls',''); rsv.removeAttribute('loop'); }
-  else if('IntersectionObserver' in window){
-    var vio=new IntersectionObserver(function(en){en.forEach(function(x){
-      if(x.isIntersecting){ var p=rsv.play(); if(p&&p.catch){p.catch(function(){});} }
-      else { rsv.pause(); }
-    });},{threshold:.25});
-    vio.observe(rsv);
-  } else { var p2=rsv.play(); if(p2&&p2.catch){p2.catch(function(){});} }
-}
+/* vidéos : lecture seulement quand visible ; respect de prefers-reduced-motion */
+[].slice.call(document.querySelectorAll('video[data-auto],#rsVideo,#urusVideo')).forEach(function(v){
+  if(reduce){ v.setAttribute('controls',''); v.removeAttribute('loop'); return; }
+  if('IntersectionObserver' in window){
+    new IntersectionObserver(function(en){en.forEach(function(x){
+      if(x.isIntersecting){ var p=v.play(); if(p&&p.catch){p.catch(function(){});} }
+      else { v.pause(); }
+    });},{threshold:.25}).observe(v);
+  } else { var p2=v.play(); if(p2&&p2.catch){p2.catch(function(){});} }
+});
 })();
 </script>
 <script type="module">
