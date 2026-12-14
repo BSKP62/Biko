@@ -488,7 +488,9 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       var wantSc=(on?1.075:1)+d.pulse,wantRot=on?(ndc.x*0.16):0,wantGl=on?1:0;
       d.sc+=(wantSc-d.sc)*0.12;d.rot+=(wantRot-d.rot)*0.1;d.glow+=(wantGl-d.glow)*0.12;d.pulse*=0.86;
       d.mesh.scale.set(d.sc,d.sc,1);d.frame.scale.set(d.sc,d.sc,1);
-      d.mesh.rotation.y=d.rot;d.frame.rotation.y=d.rot;
+      var ty=d.rot+smx*0.3,tx=-smy*0.16;                          /* les voitures suivent la souris en continu */
+      d.mesh.rotation.y=ty;d.frame.rotation.y=ty;
+      d.mesh.rotation.x=tx;d.frame.rotation.x=tx;
       d.fmat.color.setRGB(1,0.69+0.26*d.glow,0.125+0.5*d.glow);   /* ambre → ambre clair lumineux */
     }
     dust.rotation.y+=0.0006;
