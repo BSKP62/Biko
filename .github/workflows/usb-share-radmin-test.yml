@@ -37,7 +37,7 @@ jobs:
       - name: Installer usbip-win2 (client)
         continue-on-error: true
         run: |
-          gh release download --repo vadimgrn/usbip-win2 --pattern "*.exe" --dir "$env:RUNNER_TEMP\uw2"
+          gh release download --repo vadimgrn/usbip-win2 --pattern "*x64.exe" --dir "$env:RUNNER_TEMP\uw2"
           Get-ChildItem "$env:RUNNER_TEMP\uw2" | Format-Table Name,Length
           $exe = Get-ChildItem "$env:RUNNER_TEMP\uw2\*.exe" | Where-Object { $_.Name -notmatch "debug|dbg|symbols" } | Select-Object -First 1
           Write-Host "Installation de $($exe.Name)"
