@@ -491,6 +491,40 @@
     .showroom-hint::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--accent);
       box-shadow: 0 0 10px var(--accent); animation: blink 1.4s infinite; }
     @media (max-width: 960px) { #showroom { min-height: 72vh; } .showroom-ui { padding: 50px 20px; } }
+
+    /* ===== VIDÉOS INTERACTIVES (scrub souris / scroll / tactile) ===== */
+    #motion { padding: 96px 72px; border-top: 1px solid var(--border); background: radial-gradient(120% 70% at 50% 0%, #17191c 0%, var(--black) 62%); }
+    .motion-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 32px; flex-wrap: wrap; margin-bottom: 44px; }
+    .motion-head .section-title span { color: var(--accent); }
+    .motion-head .section-sub { max-width: 440px; }
+    .motion-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 22px; perspective: 1400px; }
+    .scrub-card { position: relative; aspect-ratio: 16 / 9; background: var(--dark); border: 1px solid var(--border); overflow: hidden;
+      transform-style: preserve-3d; transition: border-color .3s, box-shadow .3s; cursor: ew-resize; touch-action: pan-y; will-change: transform; }
+    .scrub-card.feature { grid-column: 1 / -1; aspect-ratio: 21 / 9; }
+    .scrub-card:hover, .scrub-card.dragging { border-color: rgba(232,160,32,.55); box-shadow: 0 30px 80px -30px rgba(232,160,32,.25), 0 20px 60px rgba(0,0,0,.6); }
+    .scrub-card canvas { position: absolute; inset: -4%; width: 108%; height: 108%; display: block; }
+    .scrub-card::after { content: ''; position: absolute; inset: 0; pointer-events: none;
+      background: linear-gradient(180deg, rgba(10,10,10,.05) 40%, rgba(10,10,10,.78) 100%),
+                  radial-gradient(60% 60% at var(--gx, 50%) var(--gy, 50%), rgba(255,255,255,.08), transparent 70%); }
+    .scrub-meta { position: absolute; left: 24px; right: 24px; bottom: 22px; z-index: 2; display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; pointer-events: none; transform: translateZ(40px); }
+    .scrub-tag { font-family: 'IBM Plex Mono', monospace; font-size: .6rem; letter-spacing: .2em; text-transform: uppercase; color: var(--accent); margin-bottom: 6px; }
+    .scrub-name { font-family: 'Barlow Condensed', sans-serif; font-weight: 800; font-size: clamp(1.4rem, 2.6vw, 2.3rem); text-transform: uppercase; color: var(--white); line-height: 1; text-shadow: 0 4px 24px rgba(0,0,0,.6); }
+    .scrub-hud { font-family: 'IBM Plex Mono', monospace; font-size: .62rem; letter-spacing: .12em; color: var(--text); text-align: right; white-space: nowrap; }
+    .scrub-hud b { color: var(--white); font-weight: 500; }
+    .scrub-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255,255,255,.08); z-index: 3; }
+    .scrub-bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; background: var(--accent); transform-origin: left; transform: scaleX(0); }
+    .scrub-hint { position: absolute; top: 18px; left: 50%; transform: translateX(-50%) translateZ(30px); z-index: 2; pointer-events: none;
+      font-family: 'IBM Plex Mono', monospace; font-size: .58rem; letter-spacing: .2em; text-transform: uppercase; color: var(--white);
+      background: rgba(10,10,10,.45); border: 1px solid rgba(255,255,255,.14); padding: 6px 12px; backdrop-filter: blur(6px); transition: opacity .5s; }
+    .scrub-card.touched .scrub-hint { opacity: 0; }
+    .scrub-load { position: absolute; top: 18px; right: 18px; z-index: 2; font-family: 'IBM Plex Mono', monospace; font-size: .56rem; letter-spacing: .14em; color: var(--muted); transition: opacity .4s; }
+    .scrub-load.done { opacity: 0; }
+    @media (max-width: 960px) {
+      #motion { padding: 64px 20px; }
+      .motion-grid { grid-template-columns: 1fr; gap: 16px; }
+      .scrub-card.feature { aspect-ratio: 16 / 9; }
+      .scrub-meta { left: 16px; right: 16px; bottom: 16px; }
+    }
   </style>
 </head>
 <body>
@@ -573,6 +607,47 @@
       <button class="swatch" style="--c:#15181d" data-color="#15181d" aria-label="Noir"></button>
     </div>
     <div class="showroom-hint">Glisser pour tourner • cliquer une pastille pour changer de couleur</div>
+  </div>
+</section>
+
+<!-- VIDÉOS INTERACTIVES : la voiture suit la souris et le défilement -->
+<section id="motion">
+  <div class="motion-head">
+    <div>
+      <div class="section-label">Vidéos interactives</div>
+      <h2 class="section-title">Pilotez<br><span>l'image</span></h2>
+    </div>
+    <p class="section-sub">Bougez la souris ou faites défiler la page : chaque voiture avance, tourne et s'anime avec vous. Sur mobile, glissez le doigt sur la vidéo.</p>
+  </div>
+  <div class="motion-grid">
+    <div class="scrub-card feature" data-src="assets/scrub/audi360/" data-frames="150" data-w="960" data-h="540" tabindex="0" aria-label="Audi RS en rotation 360° : bougez la souris ou utilisez les flèches">
+      <canvas></canvas>
+      <div class="scrub-hint">◀ Bougez la souris ▶</div>
+      <div class="scrub-load">0%</div>
+      <div class="scrub-meta"><div><div class="scrub-tag">// Rotation 360°</div><div class="scrub-name">Audi RS</div></div><div class="scrub-hud">ANGLE <b class="hud-val">0°</b></div></div>
+      <div class="scrub-bar"><i></i></div>
+    </div>
+    <div class="scrub-card" data-src="assets/scrub/rs/" data-frames="150" data-w="960" data-h="540" tabindex="0" aria-label="Audi RS en showroom : bougez la souris ou utilisez les flèches">
+      <canvas></canvas>
+      <div class="scrub-hint">◀ Bougez la souris ▶</div>
+      <div class="scrub-load">0%</div>
+      <div class="scrub-meta"><div><div class="scrub-tag">// Showroom</div><div class="scrub-name">Audi RS Avant</div></div><div class="scrub-hud">FRAME <b class="hud-val">000</b></div></div>
+      <div class="scrub-bar"><i></i></div>
+    </div>
+    <div class="scrub-card" data-src="assets/scrub/p308/" data-frames="150" data-w="702" data-h="520" tabindex="0" aria-label="Peugeot 308 GT : bougez la souris ou utilisez les flèches">
+      <canvas></canvas>
+      <div class="scrub-hint">◀ Bougez la souris ▶</div>
+      <div class="scrub-load">0%</div>
+      <div class="scrub-meta"><div><div class="scrub-tag">// Démarrage moteur</div><div class="scrub-name">Peugeot 308 GT</div></div><div class="scrub-hud">FRAME <b class="hud-val">000</b></div></div>
+      <div class="scrub-bar"><i></i></div>
+    </div>
+    <div class="scrub-card feature" data-src="assets/scrub/urus/" data-frames="150" data-w="960" data-h="540" tabindex="0" aria-label="Lamborghini Urus au laboratoire de diagnostic : bougez la souris ou utilisez les flèches">
+      <canvas></canvas>
+      <div class="scrub-hint">◀ Bougez la souris ▶</div>
+      <div class="scrub-load">0%</div>
+      <div class="scrub-meta"><div><div class="scrub-tag">// Labo diagnostic Bskshop</div><div class="scrub-name">Lamborghini Urus</div></div><div class="scrub-hud">SCAN <b class="hud-val">0%</b></div></div>
+      <div class="scrub-bar"><i></i></div>
+    </div>
   </div>
 </section>
 
@@ -2043,5 +2118,181 @@
 })();
 </script>
 
+<script>
+/* ===== VIDÉOS INTERACTIVES =====
+   Chaque vidéo est découpée en images (assets/scrub/*). La position affichée suit :
+   - la souris au-dessus de la vidéo (contrôle total, gauche → droite),
+   - sinon le défilement de la page + un léger décalage selon la souris n'importe où sur l'écran,
+   - le doigt (glisser) sur mobile, et les flèches du clavier. */
+(function () {
+  var cards = Array.prototype.slice.call(document.querySelectorAll('.scrub-card'));
+  if (!cards.length) return;
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var gx = 0.5, gy = 0.5, lastScrollY = window.scrollY;
+
+  var states = cards.map(function (el) {
+    var n = +el.dataset.frames, src = el.dataset.src;
+    var s = {
+      el: el, n: n, src: src, imgs: new Array(n), loaded: 0, started: false, visible: false,
+      canvas: el.querySelector('canvas'), ctx: null,
+      bar: el.querySelector('.scrub-bar i'), hud: el.querySelector('.hud-val'), load: el.querySelector('.scrub-load'),
+      cur: 0, target: 0, drawn: -1, hover: false, hoverX: .5, hoverY: .5, manualUntil: 0, manual: 0,
+      tiltX: 0, tiltY: 0, tx: 0, ty: 0,
+      kind: el.querySelector('.scrub-hud').textContent.trim().split(' ')[0]
+    };
+    s.ctx = s.canvas.getContext('2d');
+    return s;
+  });
+
+  function frameUrl(s, i) { var k = String(i + 1); while (k.length < 3) k = '0' + k; return s.src + k + '.webp'; }
+
+  function startLoading(s) {
+    if (s.started) return; s.started = true;
+    // ordre : première, dernière, puis un pas grossier qui s'affine → l'interaction marche tout de suite
+    var order = [], seen = {};
+    [32, 16, 8, 4, 2, 1].forEach(function (step) {
+      for (var i = 0; i < s.n; i += step) if (!seen[i]) { seen[i] = 1; order.push(i); }
+    });
+    if (!seen[s.n - 1]) order.splice(1, 0, s.n - 1);
+    var idx = 0, inflight = 0, MAX = 6;
+    function pump() {
+      while (inflight < MAX && idx < order.length) {
+        (function (i) {
+          var img = new Image(); inflight++;
+          img.decoding = 'async';
+          img.onload = function () { s.imgs[i] = img; s.loaded++; inflight--; s.drawn = -1; updLoad(s); pump(); };
+          img.onerror = function () { inflight--; pump(); };
+          img.src = frameUrl(s, i);
+        })(order[idx++]);
+      }
+    }
+    pump();
+  }
+  function updLoad(s) {
+    var p = Math.round(s.loaded / s.n * 100);
+    s.load.textContent = 'CHARGEMENT ' + p + '%';
+    if (s.loaded >= s.n) s.load.classList.add('done');
+  }
+
+  function nearest(s, i) {
+    if (s.imgs[i]) return s.imgs[i];
+    for (var d = 1; d < s.n; d++) {
+      if (i - d >= 0 && s.imgs[i - d]) return s.imgs[i - d];
+      if (i + d < s.n && s.imgs[i + d]) return s.imgs[i + d];
+    }
+    return null;
+  }
+
+  function resize(s) {
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var w = Math.max(1, Math.round(s.canvas.clientWidth * dpr)), h = Math.max(1, Math.round(s.canvas.clientHeight * dpr));
+    if (s.canvas.width !== w || s.canvas.height !== h) { s.canvas.width = w; s.canvas.height = h; s.drawn = -1; }
+  }
+
+  function draw(s, i) {
+    var img = nearest(s, i); if (!img) return;
+    var cw = s.canvas.width, ch = s.canvas.height, iw = img.naturalWidth, ih = img.naturalHeight;
+    var sc = Math.max(cw / iw, ch / ih), dw = iw * sc, dh = ih * sc;
+    s.ctx.drawImage(img, (cw - dw) / 2, (ch - dh) / 2, dw, dh);
+    s.drawn = i;
+  }
+
+  // progression de la carte à travers l'écran (0 = elle entre en bas, 1 = elle sort en haut)
+  function scrollProgress(s) {
+    var r = s.el.getBoundingClientRect(), vh = window.innerHeight;
+    return Math.min(1, Math.max(0, (vh - r.top) / (vh + r.height)));
+  }
+
+  function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+
+  function tick(now) {
+    states.forEach(function (s) {
+      if (!s.visible) return;
+      resize(s);
+      var t;
+      if (s.hover) t = s.hoverX;
+      else if (now < s.manualUntil) t = s.manual;
+      else t = clamp01(scrollProgress(s) * 1.15 - 0.075 + (gx - 0.5) * 0.5);
+      s.target = t;
+      s.cur += (s.target - s.cur) * (reduce ? 1 : 0.12);
+      if (Math.abs(s.target - s.cur) < 0.0005) s.cur = s.target;
+      var i = Math.round(s.cur * (s.n - 1));
+      if (i !== s.drawn) draw(s, i);
+
+      // HUD + barre
+      s.bar.style.transform = 'scaleX(' + s.cur.toFixed(4) + ')';
+      if (s.kind === 'ANGLE') s.hud.textContent = Math.round(s.cur * 360) + '°';
+      else if (s.kind === 'SCAN') s.hud.textContent = Math.round(s.cur * 100) + '%';
+      else { var k = String(i + 1); while (k.length < 3) k = '0' + k; s.hud.textContent = k; }
+
+      // inclinaison 3D + reflet qui suit la souris
+      if (!reduce) {
+        var r = s.el.getBoundingClientRect();
+        var lx = s.hover ? s.hoverX : clamp01((gx * window.innerWidth - r.left) / r.width);
+        var ly = s.hover ? s.hoverY : clamp01((gy * window.innerHeight - r.top) / r.height);
+        var amp = s.hover ? 1 : 0.35;
+        var wide = s.el.classList.contains('feature') ? 0.45 : 1;
+        s.tx += ((ly - .5) * -5 * amp * wide - s.tx) * 0.1;
+        s.ty += ((lx - .5) * 6 * amp * wide - s.ty) * 0.1;
+        s.el.style.transform = 'rotateX(' + s.tx.toFixed(2) + 'deg) rotateY(' + s.ty.toFixed(2) + 'deg)';
+        s.canvas.style.transform = 'translate(' + ((lx - .5) * -14).toFixed(1) + 'px,' + ((ly - .5) * -10).toFixed(1) + 'px)';
+        s.el.style.setProperty('--gx', (lx * 100).toFixed(1) + '%');
+        s.el.style.setProperty('--gy', (ly * 100).toFixed(1) + '%');
+      }
+    });
+    requestAnimationFrame(tick);
+  }
+
+  // visibilité + chargement anticipé
+  var io = new IntersectionObserver(function (entries) {
+    entries.forEach(function (e) {
+      var s = states[cards.indexOf(e.target)];
+      s.visible = e.isIntersecting;
+      if (e.isIntersecting) { startLoading(s); s.drawn = -1; }
+    });
+  }, { rootMargin: '600px 0px' });
+  cards.forEach(function (c) { io.observe(c); });
+
+  window.addEventListener('pointermove', function (e) {
+    gx = e.clientX / window.innerWidth; gy = e.clientY / window.innerHeight;
+  }, { passive: true });
+
+  states.forEach(function (s) {
+    var el = s.el, dragging = false, startX = 0, startT = 0;
+    function local(e) { var r = el.getBoundingClientRect(); return { x: clamp01((e.clientX - r.left) / r.width), y: clamp01((e.clientY - r.top) / r.height) }; }
+
+    el.addEventListener('pointerenter', function (e) { if (e.pointerType === 'mouse') { s.hover = true; var p = local(e); s.hoverX = p.x; s.hoverY = p.y; el.classList.add('touched'); } });
+    el.addEventListener('pointerleave', function (e) { if (e.pointerType === 'mouse') { s.hover = false; s.manual = s.cur; s.manualUntil = performance.now() + 900; } });
+    el.addEventListener('pointermove', function (e) {
+      var p = local(e);
+      if (e.pointerType === 'mouse') { s.hoverX = p.x; s.hoverY = p.y; }
+      else if (dragging) {
+        var r = el.getBoundingClientRect();
+        s.manual = clamp01(startT + (e.clientX - startX) / r.width);
+        s.manualUntil = performance.now() + 4000;
+      }
+    });
+    // tactile : glisser horizontalement (le défilement vertical reste natif grâce à touch-action: pan-y)
+    el.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse') return;
+      dragging = true; startX = e.clientX; startT = s.cur; el.classList.add('dragging', 'touched');
+    });
+    function end() { dragging = false; el.classList.remove('dragging'); }
+    el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+
+    // clavier
+    el.addEventListener('keydown', function (e) {
+      var d = e.key === 'ArrowRight' ? 0.04 : e.key === 'ArrowLeft' ? -0.04 : 0;
+      if (!d) return; e.preventDefault();
+      s.manual = clamp01((now() < s.manualUntil ? s.manual : s.cur) + d);
+      s.manualUntil = performance.now() + 5000; el.classList.add('touched');
+    });
+  });
+  function now() { return performance.now(); }
+
+  window.addEventListener('resize', function () { states.forEach(function (s) { s.drawn = -1; }); });
+  requestAnimationFrame(tick);
+})();
+</script>
 </body>
 </html>
