@@ -1,0 +1,46 @@
+name: USB Share Radmin - construire le .exe
+
+on:
+  push:
+    paths:
+      - "usb-share-radmin/**"
+      - ".github/workflows/usb-share-radmin.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: usb-share-radmin
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Installer PyInstaller
+        run: python -m pip install --upgrade pip pyinstaller
+
+      - name: Construire USBShareRadmin.exe
+        run: python -m PyInstaller --noconfirm --onefile --windowed --uac-admin --name USBShareRadmin run.py
+
+      - name: Préparer le paquet
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force paquet | Out-Null
+          Copy-Item dist\USBShareRadmin.exe paquet\
+          Copy-Item README.md paquet\LISEZMOI.md
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: USBShareRadmin-windows
+          path: usb-share-radmin/paquet/
+          retention-days: 90

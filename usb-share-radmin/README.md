@@ -38,7 +38,7 @@ Sur **les deux PC** :
 1. Installez [Radmin VPN](https://www.radmin-vpn.com/). Créez un réseau sur un PC et
    rejoignez-le avec l'autre.
 2. Installez [Python 3](https://www.python.org/downloads/) en cochant « Add python.exe to PATH »
-   (inutile si vous utilisez le `.exe`, voir plus bas).
+   (inutile si vous utilisez le `.exe` téléchargé depuis GitHub, voir plus bas).
 3. Copiez le dossier `usb-share-radmin`.
 
 Sur le **PC qui partage** ses USB : installez **usbipd-win** (fichier `.msi`).
@@ -74,7 +74,18 @@ Pour un clavier ou une souris en cours d'utilisation, faites un clic droit puis 
 Si **Reconnexion auto** est coché, le périphérique est reconnecté automatiquement quand la
 connexion Radmin revient, ou au prochain lancement du logiciel.
 
-## Créer un .exe autonome
+## Télécharger le .exe (sans installer Python)
+
+Le `.exe` est construit automatiquement par GitHub à chaque modification du logiciel :
+
+1. Ouvrez l'onglet **Actions** du dépôt sur GitHub.
+2. Cliquez sur la dernière exécution réussie (coche verte) de « USB Share Radmin - construire le .exe ».
+3. En bas de la page, dans **Artifacts**, téléchargez **USBShareRadmin-windows** : c'est un `.zip`
+   qui contient `USBShareRadmin.exe`.
+
+Il suffit de copier ce `.exe` sur chaque PC : Python n'est pas nécessaire.
+
+## Créer le .exe soi-même
 
 Sur un PC Windows avec Python, double-cliquez sur `build_exe.bat`. Le fichier
 `dist\USBShareRadmin.exe` est créé : il fonctionne sans Python et demande les droits
