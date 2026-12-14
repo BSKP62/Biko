@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write   # pour publier la version téléchargeable
 
 jobs:
   build:
@@ -44,3 +44,15 @@ jobs:
           name: USBShareRadmin-windows
           path: usb-share-radmin/paquet/
           retention-days: 90
+
+      - name: Publier la version téléchargeable (lien direct, sans compte)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "usb-share-radmin-latest"
+          gh release delete $tag --repo "${{ github.repository }}" --yes --cleanup-tag 2>$null
+          $notes = "Logiciel de partage USB via Radmin VPN.`n`nTéléchargez **USBShareRadmin.exe** ci-dessous et lancez-le sur chaque PC.`nÀ installer aussi : Radmin VPN, usbipd-win (PC qui partage) ou usbip-win2 (PC qui utilise).`n`nConstruit depuis le commit ${{ github.sha }}."
+          gh release create $tag paquet/USBShareRadmin.exe `
+            --repo "${{ github.repository }}" --target "${{ github.sha }}" `
+            --title "USB Share Radmin (dernière version)" --notes $notes --latest
