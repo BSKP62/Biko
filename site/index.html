@@ -616,10 +616,10 @@ if(rsv){
   var bar = document.getElementById('vprog'), hint = document.getElementById('vhint'), tag = document.getElementById('vtag'), tabs = document.getElementById('vtabs');
   var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   var clips = [
+    { name: 'Lamborghini Urus', sub: 'En atelier', src: 'assets/showroom/urus.mp4', poster: 'assets/showroom/urus-poster.jpg', mode: 'play', hint: 'Touchez pour lancer' },
     { name: 'Audi RS', sub: 'Démarrage', src: 'assets/showroom/rs-start.mp4', poster: 'assets/showroom/rs-start-poster.jpg', mode: 'play', hint: 'Touchez pour démarrer' },
     { name: 'Peugeot 308 GT', sub: 'Démarrage', src: 'assets/showroom/308.mp4', poster: 'assets/showroom/308-poster.jpg', mode: 'play', hint: 'Touchez pour démarrer' },
-    { name: 'Audi RS', sub: 'Tour à 360°', src: 'assets/showroom/rs-orbit.mp4', poster: 'assets/showroom/rs-poster.jpg', mode: 'orbit', hint: 'Touchez pour tourner · glissez pour piloter', light: true },
-    { name: 'Lamborghini Urus', sub: 'En atelier', src: 'assets/showroom/urus.mp4', poster: 'assets/showroom/urus-poster.jpg', mode: 'play', hint: 'Touchez pour lancer' }
+    { name: 'Audi RS', sub: 'Tour à 360°', src: 'assets/showroom/rs-orbit.mp4', poster: 'assets/showroom/rs-poster.jpg', mode: 'orbit', hint: 'Touchez pour tourner · glissez pour piloter', light: true }
   ];
   var anim = null, down = null, moved = false, startT = 0, cur = 0;
   function D() { return v.duration || 5; }
