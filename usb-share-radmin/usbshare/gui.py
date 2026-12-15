@@ -120,6 +120,7 @@ class App:
         self.notebook = nb
         self._build_share_tab()
         self._build_use_tab()
+        self.install_ui["usbip-win2"] = self._client_install_ui[:4] + (self.client,)
         self._build_settings_tab()
         self._build_history_tab()
         self._build_diag_tab()
@@ -151,12 +152,12 @@ class App:
         self.install_bar = ttk.Frame(t, padding=(10, 8), relief="groove")
         ttk.Label(self.install_bar, style="Warn.TLabel",
                   text="usbipd-win n'est pas installé : il est nécessaire pour partager vos USB.").pack(side="left")
-        self.btn_install = ttk.Button(self.install_bar, text="Installer automatiquement",
-                                      command=self._install_usbipd)
-        self.btn_install.pack(side="right")
-        self.pb_install = ttk.Progressbar(self.install_bar, length=160, maximum=100)
-        self.pb_install.pack(side="right", padx=8)
-        self._install_anchor = self.lbl_share_hint
+        btn = ttk.Button(self.install_bar, text="Installer (inclus, 1 clic)",
+                         command=lambda: self._install_tool("usbipd"))
+        btn.pack(side="right")
+        pb = ttk.Progressbar(self.install_bar, length=160, maximum=100)
+        pb.pack(side="right", padx=8)
+        self.install_ui = {"usbipd": (self.install_bar, btn, pb, self.lbl_share_hint, self.server)}
 
         frame, self.tree_local = self._tree(
             t, [("busid", "BUSID"), ("type", "Type"), ("desc", "Périphérique"), ("vidpid", "VID:PID"),
@@ -199,6 +200,18 @@ class App:
     # -- Onglet utilisation --------------------------------------------- #
     def _build_use_tab(self):
         t = self.tab_use
+        self._use_anchor = ttk.Frame(t)
+        self._use_anchor.pack(fill="x")
+        bar = ttk.Frame(t, padding=(10, 8), relief="groove")
+        ttk.Label(bar, style="Warn.TLabel",
+                  text="usbip-win2 n'est pas installé : il est nécessaire pour utiliser un USB distant."
+                  ).pack(side="left")
+        btn = ttk.Button(bar, text="Installer (inclus, 1 clic)",
+                         command=lambda: self._install_tool("usbip-win2"))
+        btn.pack(side="right")
+        pb = ttk.Progressbar(bar, length=160, maximum=100)
+        pb.pack(side="right", padx=8)
+        self._client_install_ui = (bar, btn, pb, self._use_anchor, None)
         upper = ttk.Panedwindow(t, orient="horizontal")
         upper.pack(fill="both", expand=True)
 
@@ -411,11 +424,13 @@ class App:
             ttk.Button(links, text="Télécharger usbip-win2 (pour se connecter)",
                        command=lambda: webbrowser.open(backend.URL_USBIP_WIN2)).pack(side="left")
         ttk.Button(links, text="Revérifier", command=self._recheck_tools).pack(side="right")
-        if backend.IS_WINDOWS:
-            ttk.Button(links, text="Installer usbipd-win automatiquement",
-                       command=self._install_usbipd).pack(side="right", padx=6)
         links2 = ttk.Frame(box)
         links2.pack(fill="x", pady=(6, 0))
+        if backend.IS_WINDOWS:
+            ttk.Button(links2, text="Installer usbip-win2 (utiliser)",
+                       command=lambda: self._install_tool("usbip-win2")).pack(side="right")
+            ttk.Button(links2, text="Installer usbipd-win (partager)",
+                       command=lambda: self._install_tool("usbipd")).pack(side="right", padx=6)
         ttk.Button(links2, text="Créer un rapport de dépannage", command=self._make_report).pack(side="left")
         ttk.Button(links2, text="Ouvrir le dossier des journaux", command=self._open_log_dir).pack(side="left", padx=6)
         ttk.Label(links2, foreground="#555",
@@ -531,12 +546,15 @@ class App:
         self.lbl_diag.configure(text="\n".join(lines))
 
     def _update_install_bar(self):
-        if self.server.available():
-            self.install_bar.pack_forget()
-        elif not self.install_bar.winfo_ismapped():
-            self.install_bar.pack(fill="x", pady=(0, 8), after=self._install_anchor)
+        for tool, (bar, _btn, _pb, anchor, backend_obj) in self.install_ui.items():
+            if backend_obj.available() or not backend.IS_WINDOWS:
+                bar.pack_forget()
+            elif not bar.winfo_ismapped():
+                bar.pack(fill="x", pady=(0, 8), after=anchor)
 
-    def _install_usbipd(self):
+    def _install_tool(self, tool: str):
+        """Installe usbipd-win ("usbipd") ou usbip-win2 ("usbip-win2") depuis le .exe."""
+        label = installer.TOOLS[tool]["label"]
         if not backend.IS_WINDOWS:
             messagebox.showinfo(APP_NAME, "Sous Linux, installez les outils avec :\n"
                                           "sudo apt install linux-tools-generic hwdata")
@@ -547,43 +565,44 @@ class App:
             return
         if getattr(self, "_installing", False):
             return
+        _bar, btn, pb, _anchor, backend_obj = self.install_ui[tool]
         self._installing = True
-        self.btn_install.state(["disabled"])
-        self.pb_install["value"] = 0
+        btn.state(["disabled"])
+        pb["value"] = 5
 
         def progress(pct):
-            self.ui_queue.put(("call", lambda: self.pb_install.configure(value=pct)))
+            self.ui_queue.put(("call", lambda: pb.configure(value=pct)))
+
+        def reset():
+            self._installing = False
+            btn.state(["!disabled"])
 
         def work():
-            return installer.install_usbipd(progress=progress,
-                                            log=lambda m: self.ui_queue.put(("log", m)))
+            try:
+                return installer.install(tool, progress=progress,
+                                         log=lambda m: self.ui_queue.put(("log", m)))
+            finally:
+                self.ui_queue.put(("call", reset))
 
         def done(summary):
-            self._installing = False
-            self.btn_install.state(["!disabled"])
-            self.server.refresh_tools()
+            backend_obj.refresh_tools()
             self._update_diag()
             self._update_install_bar()
             self.notify(summary)
-            self.hist("usbipd-win installé", "", "", summary)
-            # Pare-feu : on applique le réglage d'accès actuel (réseau Radmin par défaut)
-            self.bg(lambda: self.server.apply_access(DISCOVERY_PORT, self.cfg["access_mode"],
-                                                     list(self.cfg["allowed_ips"])),
-                    lambda _: self.log("Pare-feu configuré pour le partage."))
-            self.refresh_local()
-            messagebox.showinfo(APP_NAME, summary + "\n\nVous pouvez maintenant sélectionner le câble "
-                                                    "et cliquer sur « Partager ».")
-
-        def work_safe():
-            try:
-                return work()
-            finally:
-                def reset():
-                    if self._installing:
-                        self._installing = False
-                        self.btn_install.state(["!disabled"])
-                self.ui_queue.put(("call", reset))
-        self.bg(work_safe, done, "Installation d'usbipd-win")
+            self.hist(f"{label} installé", "", "", summary)
+            if tool == "usbipd":
+                # Pare-feu : on applique le réglage d'accès actuel (réseau Radmin par défaut)
+                self.bg(lambda: self.server.apply_access(DISCOVERY_PORT, self.cfg["access_mode"],
+                                                         list(self.cfg["allowed_ips"])),
+                        lambda _: self.log("Pare-feu configuré pour le partage."))
+                self.refresh_local()
+                messagebox.showinfo(APP_NAME, summary + "\n\nSélectionnez maintenant le câble "
+                                                        "et cliquez sur « Partager ».")
+            else:
+                self.refresh_imported()
+                messagebox.showinfo(APP_NAME, summary + "\n\nRedémarrez le PC, puis relancez USB Share "
+                                                        "Radmin pour vous connecter au câble.")
+        self.bg(work, done, f"Installation de {label}")
 
     def _recheck_tools(self):
         self.server.refresh_tools()

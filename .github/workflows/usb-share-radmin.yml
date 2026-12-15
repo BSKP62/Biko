@@ -26,15 +26,23 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Installer usbip-win2 (client)
-        continue-on-error: true
+      - name: Inclure les installeurs usbipd-win et usbip-win2 (+ licences)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download --repo vadimgrn/usbip-win2 --pattern "*x64.exe" --dir "$env:RUNNER_TEMP\uw2"
-          Get-ChildItem "$env:RUNNER_TEMP\uw2" | Format-Table Name,Length
-          $exe = Get-ChildItem "$env:RUNNER_TEMP\uw2\*.exe" | Where-Object { $_.Name -notmatch "debug|dbg|symbols" } | Select-Object -First 1
-          Write-Host "Installation de $($exe.Name)"
-          Start-Process $exe.FullName -Wait -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=`"$env:RUNNER_TEMP\uw2.log`""
-          Get-ChildItem "C:\Program Files\USBip" -ErrorAction SilentlyContinue | Format-Table Name
+          New-Item -ItemType Directory -Force bundled | Out-Null
+          gh release download --repo dorssel/usbipd-win --pattern "*x64.msi" --dir bundled --clobber
+          gh release download --repo vadimgrn/usbip-win2 --pattern "*x64.exe" --dir bundled --clobber
+          foreach ($r in @("dorssel/usbipd-win", "vadimgrn/usbip-win2")) {
+            $tag = gh api "repos/$r/releases/latest" --jq .tag_name
+            $lic = gh api "repos/$r/license" --jq .content
+            $txt = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($lic))
+            $name = ($r -split "/")[1]
+            Set-Content -Path "bundled/LICENCE-$name.txt" -Value $txt -Encoding utf8
+            Add-Content -Path "bundled/SOURCES.txt" -Value "$name $tag : https://github.com/$r/tree/$tag" -Encoding utf8
+          }
+          Get-ChildItem bundled | Format-Table Name,Length
 
       - name: Installer Pillow (captures d'écran)
         run: python -m pip install pillow pystray
@@ -48,7 +56,7 @@ jobs:
         if: always()
         run: |
           python -m pip install pyinstaller
-          python -m PyInstaller --noconfirm --onefile --windowed --hidden-import pystray._win32 --name USBShareRadmin run.py | Out-Null
+          python -m PyInstaller --noconfirm --onefile --windowed --hidden-import pystray._win32 --add-data "bundled;bundled" --name USBShareRadmin run.py | Out-Null
           $p = Start-Process dist\USBShareRadmin.exe -PassThru
           Start-Sleep -Seconds 15
           if ($p.HasExited) { Write-Error "Le .exe s'est fermé (code $($p.ExitCode))"; exit 1 }
@@ -83,11 +91,29 @@ jobs:
       - name: Tests
         run: python -m unittest discover -s tests -v
 
+      - name: Inclure les installeurs usbipd-win et usbip-win2 (+ licences)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          New-Item -ItemType Directory -Force bundled | Out-Null
+          gh release download --repo dorssel/usbipd-win --pattern "*x64.msi" --dir bundled --clobber
+          gh release download --repo vadimgrn/usbip-win2 --pattern "*x64.exe" --dir bundled --clobber
+          foreach ($r in @("dorssel/usbipd-win", "vadimgrn/usbip-win2")) {
+            $tag = gh api "repos/$r/releases/latest" --jq .tag_name
+            $lic = gh api "repos/$r/license" --jq .content
+            $txt = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($lic))
+            $name = ($r -split "/")[1]
+            Set-Content -Path "bundled/LICENCE-$name.txt" -Value $txt -Encoding utf8
+            Add-Content -Path "bundled/SOURCES.txt" -Value "$name $tag : https://github.com/$r/tree/$tag" -Encoding utf8
+          }
+          Get-ChildItem bundled | Format-Table Name,Length
+
       - name: Installer PyInstaller
         run: python -m pip install --upgrade pip pyinstaller pystray pillow
 
       - name: Construire USBShareRadmin.exe
-        run: python -m PyInstaller --noconfirm --onefile --windowed --uac-admin --hidden-import pystray._win32 --name USBShareRadmin run.py
+        run: python -m PyInstaller --noconfirm --onefile --windowed --uac-admin --hidden-import pystray._win32 --add-data "bundled;bundled" --name USBShareRadmin run.py
 
       - name: Préparer le paquet
         shell: pwsh

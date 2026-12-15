@@ -77,6 +77,32 @@ def unsigned_rejected():
 check("Fichier non signé refusé", unsigned_rejected)
 check("Installation automatique d'usbipd-win", auto_install)
 
+
+def bundled_present():
+    from usbshare import installer
+    found = {t: installer.find_bundled(t) for t in installer.TOOLS}
+    missing = [t for t, p in found.items() if not p]
+    if missing:
+        raise RuntimeError(f"installeur(s) non inclus : {missing}")
+    return " | ".join(f"{t}: {os.path.basename(p)}" for t, p in found.items())
+
+
+def auto_install_client():
+    """usbip-win2 installé par le logiciel depuis la copie incluse."""
+    from usbshare import installer
+    if client.available():
+        raise RuntimeError(f"usbip-win2 était déjà installé ({client.tool}) : test non significatif")
+    steps = []
+    summary = installer.install_usbip_win2(log=steps.append)
+    client.refresh_tools()
+    if not client.available():
+        raise RuntimeError("usbip.exe introuvable après installation")
+    return summary + " | " + " | ".join(steps)
+
+
+check("Installeurs inclus dans le logiciel", bundled_present)
+check("Installation automatique d'usbip-win2", auto_install_client)
+
 check("Windows", lambda: backend.IS_WINDOWS)
 check("Administrateur", lambda: backend.is_admin())
 check("IP locales", netutil.local_ips, required=False)

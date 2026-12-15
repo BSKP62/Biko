@@ -1,39 +1,78 @@
-"""Installation automatique d'usbipd-win (outil de partage USB, côté PC qui partage).
+"""Installation automatique des outils USB/IP, inclus dans le .exe.
 
-Étapes : dernière version officielle sur GitHub -> téléchargement du .msi ->
-vérification de la signature numérique Windows -> installation silencieuse.
-Aucune information personnelle n'est envoyée (User-Agent générique).
+- usbipd-win  : pour PARTAGER ses USB (PC où le câble est branché)
+- usbip-win2  : pour UTILISER un USB distant (PC du technicien)
+
+Les installeurs officiels sont embarqués dans USBShareRadmin.exe (dossier « bundled »).
+S'ils sont absents (version de développement), la dernière version officielle est
+téléchargée depuis GitHub. Dans tous les cas, la signature numérique Windows est
+vérifiée avant l'installation silencieuse. Aucune information personnelle n'est envoyée.
+
+Licences : usbipd-win et usbip-win2 sont des logiciels libres (GPL-3.0), redistribués
+sans modification. Sources : https://github.com/dorssel/usbipd-win
+et https://github.com/vadimgrn/usbip-win2
 """
 
+import glob
 import json
 import os
 import platform
+import re
+import shutil
+import sys
 import tempfile
 import urllib.request
 
 from .backend import IS_WINDOWS, CommandError, run
 
-USBIPD_LATEST_API = "https://api.github.com/repos/dorssel/usbipd-win/releases/latest"
 USER_AGENT = "USBShareRadmin-installer"
 MSI_OK_CODES = {0, 1641, 3010}   # 1641 / 3010 = succès, redémarrage demandé
 
+TOOLS = {
+    "usbipd": {"label": "usbipd-win", "repo": "dorssel/usbipd-win", "ext": ".msi",
+               "role": "partager vos USB"},
+    "usbip-win2": {"label": "usbip-win2", "repo": "vadimgrn/usbip-win2", "ext": ".exe",
+                   "role": "utiliser un USB distant"},
+}
 
-def _arch_suffix() -> str:
-    return "arm64.msi" if platform.machine().lower() in ("arm64", "aarch64") else "x64.msi"
+
+def _arch() -> str:
+    return "arm64" if platform.machine().lower() in ("arm64", "aarch64") else "x64"
 
 
-def latest_usbipd_msi(timeout: float = 15.0):
-    """(version, nom, url) du .msi officiel le plus récent pour cette architecture."""
-    req = urllib.request.Request(USBIPD_LATEST_API, headers={
+def bundled_dir() -> str:
+    base = getattr(sys, "_MEIPASS", None) or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    return os.path.join(base, "bundled")
+
+
+def find_bundled(tool: str):
+    """Chemin de l'installeur embarqué pour cette architecture, ou None."""
+    t = TOOLS[tool]
+    pattern = os.path.join(bundled_dir(), f"*{_arch()}{t['ext']}")
+    for path in sorted(glob.glob(pattern)):
+        if os.path.basename(path).lower().startswith(t["label"].split("-")[0].lower()):
+            return path
+    return None
+
+
+def _version_of(name: str) -> str:
+    m = re.search(r"(\d+\.\d+\.\d+(?:\.\d+)?)", name)
+    return m.group(1) if m else ""
+
+
+def latest_asset(tool: str, timeout: float = 15.0):
+    """(version, nom, url) de l'installeur officiel le plus récent pour cette architecture."""
+    t = TOOLS[tool]
+    req = urllib.request.Request(f"https://api.github.com/repos/{t['repo']}/releases/latest", headers={
         "User-Agent": USER_AGENT, "Accept": "application/vnd.github+json"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         data = json.loads(r.read().decode("utf-8"))
-    suffix = _arch_suffix()
+    suffix = f"{_arch()}{t['ext']}"
     for asset in data.get("assets", []):
         name = str(asset.get("name", ""))
         if name.lower().endswith(suffix):
-            return data.get("tag_name", ""), name, asset["browser_download_url"]
-    raise CommandError(f"Aucun installeur « {suffix} » trouvé dans la dernière version d'usbipd-win.")
+            return data.get("tag_name", "").lstrip("v"), name, asset["browser_download_url"]
+    raise CommandError(f"Aucun installeur « {suffix} » trouvé pour {t['label']}.")
 
 
 def _download(url: str, dest: str, progress=None):
@@ -116,53 +155,70 @@ def check_signature(path: str) -> str:
     return _signer_name(path) or "signature Windows valide"
 
 
-def install_usbipd(progress=None, log=None) -> str:
-    """Télécharge, vérifie et installe usbipd-win. Retourne un résumé. Windows + admin requis."""
+def install(tool: str, progress=None, log=None) -> str:
+    """Installe `tool` ("usbipd" ou "usbip-win2"). Retourne un résumé. Windows + admin requis."""
     if not IS_WINDOWS:
         raise CommandError("Installation automatique disponible uniquement sous Windows.\n"
                            "Sous Linux : sudo apt install linux-tools-generic hwdata")
+    t = TOOLS[tool]
     say = log or (lambda m: None)
-    try:
-        version, name, url = latest_usbipd_msi()
-    except CommandError:
-        raise
-    except Exception as e:  # noqa: BLE001  (réseau, JSON…)
-        raise CommandError(f"Impossible de contacter GitHub pour trouver usbipd-win : {e}")
-    say(f"usbipd-win {version} : téléchargement de {name}…")
     folder = tempfile.mkdtemp(prefix="usbshare-")
-    msi = os.path.join(folder, name)
+    log_path = os.path.join(folder, "install.log")
     try:
-        try:
-            _download(url, msi, progress)
-        except Exception as e:  # noqa: BLE001
-            raise CommandError(f"Téléchargement impossible : {e}")
-        if os.path.getsize(msi) < 500_000:
-            raise CommandError("Fichier téléchargé trop petit : installation annulée.")
-        signer = check_signature(msi)
+        bundled = find_bundled(tool)
+        if bundled:
+            name = os.path.basename(bundled)
+            version = _version_of(name)
+            target = os.path.join(folder, name)
+            shutil.copyfile(bundled, target)
+            say(f"{t['label']} {version} : installeur inclus dans le logiciel.")
+            if progress:
+                progress(30)
+        else:
+            try:
+                version, name, url = latest_asset(tool)
+            except CommandError:
+                raise
+            except Exception as e:  # noqa: BLE001  (réseau, JSON…)
+                raise CommandError(f"Impossible de contacter GitHub pour trouver {t['label']} : {e}")
+            say(f"{t['label']} {version} : téléchargement de {name}…")
+            target = os.path.join(folder, name)
+            try:
+                _download(url, target, progress)
+            except Exception as e:  # noqa: BLE001
+                raise CommandError(f"Téléchargement impossible : {e}")
+        if os.path.getsize(target) < 500_000:
+            raise CommandError("Installeur trop petit (fichier abîmé) : installation annulée.")
+        signer = check_signature(target)
         say(f"Signature vérifiée : {signer}")
         say("Installation en cours (environ 1 minute)…")
-        log_path = os.path.join(folder, "install.log")
-        code, out = run(["msiexec", "/i", msi, "/qn", "/norestart", "/l*v", log_path], timeout=600)
-        if code not in MSI_OK_CODES:
+        if t["ext"] == ".msi":
+            code, _ = run(["msiexec", "/i", target, "/qn", "/norestart", "/l*v", log_path], timeout=600)
+            ok, reboot = code in MSI_OK_CODES, code in (1641, 3010)
+        else:   # installeur Inno Setup (usbip-win2)
+            code, _ = run([target, "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART",
+                           f"/LOG={log_path}"], timeout=600)
+            ok, reboot = code == 0, True   # pilote installé : redémarrage conseillé
+        if not ok:
             detail = ""
-            try:
-                with open(log_path, "r", encoding="utf-16", errors="replace") as f:
-                    tail = f.read()[-1500:]
-                detail = "\n" + tail
-            except OSError:
-                pass
-            raise CommandError(f"L'installation a échoué (code {code}).{detail}")
-        reboot = " Un redémarrage est recommandé." if code in (1641, 3010) else ""
+            for enc in ("utf-16", "utf-8"):
+                try:
+                    with open(log_path, "r", encoding=enc, errors="replace") as f:
+                        detail = "\n" + f.read()[-1500:]
+                    break
+                except (OSError, UnicodeError):
+                    continue
+            raise CommandError(f"L'installation de {t['label']} a échoué (code {code}).{detail}")
         if progress:
             progress(100)
-        return f"usbipd-win {version} installé.{reboot}"
+        return f"{t['label']} {version} installé." + (" Un redémarrage du PC est recommandé." if reboot else "")
     finally:
-        for p in (msi, os.path.join(folder, "install.log")):
-            try:
-                os.remove(p)
-            except OSError:
-                pass
-        try:
-            os.rmdir(folder)
-        except OSError:
-            pass
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def install_usbipd(progress=None, log=None) -> str:
+    return install("usbipd", progress, log)
+
+
+def install_usbip_win2(progress=None, log=None) -> str:
+    return install("usbip-win2", progress, log)

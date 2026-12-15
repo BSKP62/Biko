@@ -50,7 +50,7 @@ physiquement**, même si les deux PC sont à des kilomètres l'un de l'autre.
 | **Connecter dès qu'il se libère** : file d'attente, connexion automatique dès que l'appareil est libre | Utiliser un USB distant |
 | **Historique d'utilisation** (qui, quoi, quand), export vers Excel | Historique |
 | **Mises à jour automatiques** : vérification au démarrage, installation en un clic | Paramètres |
-| **Installation automatique d'usbipd-win** (téléchargement officiel, signature vérifiée, installation silencieuse) | Partager mes USB |
+| **Installation automatique d'usbipd-win et d'usbip-win2**, inclus dans le .exe (signature vérifiée, installation silencieuse) | Partager / Utiliser |
 | **Rapport de dépannage** : un .zip sur le Bureau, avec le journal et l'état des outils, à envoyer en cas de problème | Diagnostic & journal |
 | **Journal enregistré** sur le disque (`%APPDATA%\USBShareRadmin`) | Diagnostic & journal |
 
@@ -70,17 +70,26 @@ Sur **les deux PC** :
    (inutile si vous utilisez le `.exe` téléchargé depuis GitHub, voir plus bas).
 3. Copiez le dossier `usb-share-radmin`.
 
-Sur le **PC qui partage** ses USB : lancez USB Share Radmin et cliquez sur **Installer
-automatiquement** dans le bandeau rouge. Le logiciel télécharge la dernière version officielle
-d'**usbipd-win** depuis GitHub, **vérifie sa signature numérique**, l'installe sans fenêtre à
-suivre, puis configure le pare-feu. Rien d'autre à faire.
+**Un seul téléchargement** : `USBShareRadmin.exe` contient déjà les installeurs officiels
+d'**usbipd-win** (pour partager) et d'**usbip-win2** (pour utiliser). Aucun autre fichier à
+chercher, et pas besoin d'Internet pour les installer.
+
+* Sur le **PC qui partage** (le client avec le câble) : onglet « Partager mes USB », bouton
+  **Installer automatiquement** dans le bandeau rouge. Le pare-feu est configuré ensuite.
+* Sur le **PC qui utilise** (le technicien) : onglet « Utiliser un USB distant », bouton
+  **Installer automatiquement** dans le bandeau rouge, puis **redémarrez le PC** (pilote USB).
+
+Dans les deux cas, la **signature numérique** de l'installeur est vérifiée avant l'installation,
+qui se fait sans fenêtre à suivre.
 
 ![Installation automatique](docs/capture-installation.png)
 
 (Installation manuelle possible : [usbipd-win](https://github.com/dorssel/usbipd-win/releases), fichier `.msi`.)
 
-Sur le **PC qui utilise** les USB distants : installez **usbip-win2** (fichier `.exe`, version
-« Release »).
+(Installation manuelle possible aussi : [usbip-win2](https://github.com/vadimgrn/usbip-win2/releases), fichier `.exe` x64.)
+
+Les deux outils inclus sont des logiciels libres (licence GPL-3.0), redistribués sans
+modification ; leurs licences et l'adresse de leur code source sont incluses dans le logiciel.
 
 > Un même PC peut faire les deux : il suffit d'installer les deux outils.
 
@@ -195,7 +204,7 @@ usbshare/
   history.py    historique d'utilisation (CSV) + journal sur disque
   updater.py    vérification / installation des mises à jour (GitHub)
   report.py     rapport de dépannage (.zip)
-  installer.py  installation automatique d'usbipd-win (signature vérifiée)
+  installer.py  installation d'usbipd-win / usbip-win2 inclus (signature vérifiée)
   discovery.py  découverte automatique (UDP 32401, JSON)
   netutil.py    détection de l'IP Radmin, test de port
   config.py     préférences (%APPDATA%\USBShareRadmin\config.json)
