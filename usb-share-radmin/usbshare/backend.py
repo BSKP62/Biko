@@ -47,9 +47,9 @@ def _decode(data: bytes) -> str:
     return data.decode("utf-8", errors="replace")
 
 
-def run(cmd, timeout: float = 30.0):
+def run(cmd, timeout: float = 30.0, env=None):
     """Exécute une commande, retourne (code_retour, sortie_combinée)."""
-    kwargs = {}
+    kwargs = {"env": env} if env is not None else {}
     if IS_WINDOWS:
         kwargs["creationflags"] = 0x08000000  # CREATE_NO_WINDOW
     try:

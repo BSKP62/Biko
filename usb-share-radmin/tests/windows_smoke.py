@@ -62,6 +62,19 @@ def auto_install():
     return summary + " | " + " | ".join(steps)
 
 
+def unsigned_rejected():
+    from usbshare import installer
+    fake = os.path.join(OUT, "faux-installeur.msi")
+    with open(fake, "wb") as f:
+        f.write(b"MZ" + os.urandom(4096))
+    try:
+        installer.check_signature(fake)
+    except backend.CommandError as e:
+        return f"refusé comme prévu : {e}"
+    raise RuntimeError("un fichier NON signé a été accepté !")
+
+
+check("Fichier non signé refusé", unsigned_rejected)
 check("Installation automatique d'usbipd-win", auto_install)
 
 check("Windows", lambda: backend.IS_WINDOWS)

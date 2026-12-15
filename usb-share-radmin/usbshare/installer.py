@@ -51,25 +51,69 @@ def _download(url: str, dest: str, progress=None):
                 progress(min(99, done * 100 // total))
 
 
-def check_signature(path: str) -> str:
-    """Vérifie la signature Authenticode du fichier. Retourne le signataire, sinon CommandError."""
-    ps = ("$s = Get-AuthenticodeSignature -LiteralPath $env:USBSHARE_FILE; "
-          "Write-Output $s.Status; Write-Output $s.SignerCertificate.Subject")
-    env_backup = os.environ.get("USBSHARE_FILE")
-    os.environ["USBSHARE_FILE"] = path
+def _winverifytrust(path: str) -> int:
+    """Vérifie la signature Authenticode avec l'API Windows WinVerifyTrust. 0 = signature valide."""
+    import ctypes
+    from ctypes import wintypes
+
+    class GUID(ctypes.Structure):
+        _fields_ = [("Data1", wintypes.DWORD), ("Data2", wintypes.WORD),
+                    ("Data3", wintypes.WORD), ("Data4", ctypes.c_ubyte * 8)]
+
+    class WINTRUST_FILE_INFO(ctypes.Structure):
+        _fields_ = [("cbStruct", wintypes.DWORD), ("pcwszFilePath", wintypes.LPCWSTR),
+                    ("hFile", wintypes.HANDLE), ("pgKnownSubject", ctypes.POINTER(GUID))]
+
+    class WINTRUST_DATA(ctypes.Structure):
+        _fields_ = [("cbStruct", wintypes.DWORD), ("pPolicyCallbackData", ctypes.c_void_p),
+                    ("pSIPClientData", ctypes.c_void_p), ("dwUIChoice", wintypes.DWORD),
+                    ("fdwRevocationChecks", wintypes.DWORD), ("dwUnionChoice", wintypes.DWORD),
+                    ("pFile", ctypes.POINTER(WINTRUST_FILE_INFO)), ("dwStateAction", wintypes.DWORD),
+                    ("hWVTStateData", wintypes.HANDLE), ("pwszURLReference", wintypes.LPWSTR),
+                    ("dwProvFlags", wintypes.DWORD), ("dwUIContext", wintypes.DWORD),
+                    ("pSignatureSettings", ctypes.c_void_p)]
+
+    WTD_UI_NONE, WTD_REVOKE_NONE, WTD_CHOICE_FILE = 2, 0, 1
+    WTD_STATEACTION_VERIFY, WTD_STATEACTION_CLOSE = 1, 2
+    action = GUID(0x00AAC56B, 0xCD44, 0x11D0,
+                  (ctypes.c_ubyte * 8)(0x8C, 0xC2, 0x00, 0xC0, 0x4F, 0xC2, 0x95, 0xEE))
+    finfo = WINTRUST_FILE_INFO(ctypes.sizeof(WINTRUST_FILE_INFO), path, None, None)
+    data = WINTRUST_DATA()
+    data.cbStruct = ctypes.sizeof(WINTRUST_DATA)
+    data.dwUIChoice = WTD_UI_NONE
+    data.fdwRevocationChecks = WTD_REVOKE_NONE
+    data.dwUnionChoice = WTD_CHOICE_FILE
+    data.pFile = ctypes.pointer(finfo)
+    data.dwStateAction = WTD_STATEACTION_VERIFY
+    fn = ctypes.windll.wintrust.WinVerifyTrust
+    fn.argtypes = [wintypes.HWND, ctypes.POINTER(GUID), ctypes.c_void_p]
+    fn.restype = ctypes.c_long
+    result = fn(None, ctypes.byref(action), ctypes.byref(data))
+    data.dwStateAction = WTD_STATEACTION_CLOSE
+    fn(None, ctypes.byref(action), ctypes.byref(data))
+    return result & 0xFFFFFFFF
+
+
+def _signer_name(path: str) -> str:
+    """Nom du signataire (informatif, via PowerShell ; vide en cas d'échec)."""
+    env = {k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"}
+    env["USBSHARE_FILE"] = path
     try:
-        code, out = run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps], timeout=60)
-    finally:
-        if env_backup is None:
-            os.environ.pop("USBSHARE_FILE", None)
-        else:
-            os.environ["USBSHARE_FILE"] = env_backup
-    lines = [line.strip() for line in out.splitlines() if line.strip()]
-    status = lines[0] if lines else ""
-    signer = lines[1] if len(lines) > 1 else ""
-    if code != 0 or status != "Valid":
-        raise CommandError(f"Signature numérique invalide ({status or 'inconnue'}) : installation annulée.")
-    return signer
+        code, out = run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                         "(Get-AuthenticodeSignature -LiteralPath $env:USBSHARE_FILE)"
+                         ".SignerCertificate.Subject"], timeout=60, env=env)
+    except CommandError:
+        return ""
+    line = out.strip().splitlines()[0] if code == 0 and out.strip() else ""
+    return line if line.startswith("CN=") or "CN=" in line else ""
+
+
+def check_signature(path: str) -> str:
+    """Vérifie que le fichier porte une signature numérique valide. Retourne le signataire."""
+    result = _winverifytrust(path)
+    if result != 0:
+        raise CommandError(f"Signature numérique invalide (code 0x{result:08X}) : installation annulée.")
+    return _signer_name(path) or "signature Windows valide"
 
 
 def install_usbipd(progress=None, log=None) -> str:
