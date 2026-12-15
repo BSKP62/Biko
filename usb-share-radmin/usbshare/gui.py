@@ -179,6 +179,7 @@ class App:
         frame.pack(fill="both", expand=True)
         self.tree_local.tag_configure("shared", foreground="#1b7f3b")
         self.tree_local.tag_configure("inuse", foreground="#1565c0")
+        self.tree_local.tag_configure("danger", foreground="#9e9e9e")
         self.tree_local.bind("<Double-1>", lambda e: self._toggle_share())
 
         ttk.Button(bar, text="Actualiser", command=self.refresh_local).pack(side="left")
@@ -625,9 +626,20 @@ class App:
                                                         "et cliquez sur « Partager ».")
             else:
                 self.refresh_imported()
-                messagebox.showinfo(APP_NAME, summary + "\n\nRedémarrez le PC, puis relancez USB Share "
-                                                        "Radmin pour vous connecter au câble.")
+                self._offer_reboot(summary + "\n\nAprès le redémarrage, relancez USB Share Radmin "
+                                             "pour vous connecter au câble.")
         self.bg(work, done, f"Installation de {label}")
+
+    def _offer_reboot(self, msg: str):
+        """Message de fin d'installation avec proposition de redémarrer tout de suite."""
+        if messagebox.askyesno(APP_NAME, msg + "\n\nRedémarrer le PC maintenant ?\n"
+                                               "(Enregistrez d'abord votre travail en cours.)"):
+            try:
+                backend.run(["shutdown", "/r", "/t", "10", "/c",
+                             "Redémarrage demandé par USB Share Radmin (nouveau pilote USB)."])
+                self.log("Redémarrage du PC dans 10 secondes…")
+            except Exception as e:  # noqa: BLE001
+                messagebox.showerror(APP_NAME, f"Redémarrage impossible : {e}\nRedémarrez manuellement.")
 
     def _recheck_tools(self):
         self.server.refresh_tools()
@@ -700,11 +712,13 @@ class App:
             self._update_diag()
             self._update_header()
             msg = "Installation terminée :\n\n" + "\n".join("• " + r for r in results)
-            if any("usbip-win2" in r and "ÉCHEC" not in r for r in results):
-                msg += ("\n\nRedémarrez le PC (nouveau pilote USB), puis relancez USB Share Radmin.")
             msg += ("\n\nPour partager : onglet « Partager mes USB », choisissez le câble puis « Partager »."
                     "\nPour utiliser un USB distant : onglet « Utiliser un USB distant ».")
-            messagebox.showinfo(APP_NAME, msg)
+            if any("usbip-win2" in r and "ÉCHEC" not in r for r in results):
+                self._offer_reboot(msg + "\n\nUn redémarrage est nécessaire (nouveau pilote USB), "
+                                         "puis relancez USB Share Radmin.")
+            else:
+                messagebox.showinfo(APP_NAME, msg)
 
         self.root.after(800, next_tool)
 
@@ -849,7 +863,8 @@ class App:
 
         sel = self._selected(self.tree_local)
         self.tree_local.delete(*self.tree_local.get_children())
-        for d in devs:
+        rank = {devices.DIAG.key: 0, devices.SERIAL.key: 1, devices.NETWORK.key: 9}
+        for d in sorted(devs, key=lambda d: rank.get(devices.classify(d.vidpid, d.description).key, 5)):
             low = d.state.lower()
             if low.startswith("attached") or d.busid in users:
                 state = "Utilisé à distance"
@@ -860,13 +875,19 @@ class App:
             else:
                 state = d.state
             dtype = devices.classify(d.vidpid, d.description)
-            tags = ("inuse",) if d.busid in users else ("shared",) if d.shared else ()
+            tags = (("inuse",) if d.busid in users else ("shared",) if d.shared
+                    else ("danger",) if dtype is devices.NETWORK else ())
             self.tree_local.insert("", "end", iid=d.busid, tags=tags, values=(
                 d.busid, dtype.label, names[d.busid], d.vidpid, state,
                 self._peer_name(users.get(d.busid, "")),
                 "oui" if d.vidpid in self.cfg["auto_share"] else ""))
         if sel and self.tree_local.exists(sel):
             self.tree_local.selection_set(sel)
+        elif not sel:   # on présélectionne le câble de diagnostic s'il y en a un
+            first = next((d.busid for d in devs if devices.classify(d.vidpid, d.description)
+                          in (devices.DIAG, devices.SERIAL)), None)
+            if first:
+                self.tree_local.selection_set(first)
         in_use = len(users)
         self.tray.set_tooltip(f"{APP_NAME} - {sum(d.shared for d in devs)} partagé(s), {in_use} utilisé(s) "
                               f"à distance, {len(self.imported)} connecté(s) ici")
@@ -932,6 +953,14 @@ class App:
 
         dev = next((d for d in self.local_devices if d.busid == busid), None)
         name = self._display_name(dev) if dev else busid
+        if share and dev and devices.classify(dev.vidpid, dev.description) is devices.NETWORK:
+            if not messagebox.askyesno(
+                    APP_NAME, f"« {name} » est une CARTE RÉSEAU.\n\nSi vous la partagez, ce PC perd "
+                              "Internet et Radmin VPN : la connexion sera coupée et vous ne pourrez "
+                              "plus la rétablir à distance.\n\nPour un diagnostic, partagez le câble "
+                              "(pass-thru / interface OBD), pas la carte réseau.\n\nPartager quand même ?",
+                    icon="warning", default="no"):
+                return
 
         def done(out):
             self.log(f"{what} : OK" + (f"\n{out}" if out else ""))
@@ -1210,6 +1239,12 @@ class App:
 
         def done(out):
             self.notify(f"Connecté : {desc} ({self._peer_name(host)})")
+            if not getattr(self, "_driver_tip_shown", False):
+                self._driver_tip_shown = True
+                messagebox.showinfo(APP_NAME, f"« {desc} » est maintenant branché virtuellement sur CE PC.\n\n"
+                                    "Lancez votre logiciel de diagnostic comme si le câble était ici.\n\n"
+                                    "S'il ne le voit pas : installez sur CE PC le pilote / logiciel du "
+                                    "fabricant du câble (pilote J2534), puis débranchez et reconnectez.")
             self.hist("Connecté ici", desc, self._peer_name(host))
             if out:
                 self.log(out)

@@ -126,5 +126,15 @@ class V12Tests(unittest.TestCase):
             self.assertIn("USB Share Radmin", z.read("diagnostic.txt").decode())
 
 
+
+class NetworkAdapterTest(unittest.TestCase):
+    def test_network_detected(self):
+        from usbshare import devices as dv
+        self.assertIs(dv.classify("0bda:8152", "Realtek USB FE Family Controller"), dv.NETWORK)
+        self.assertIs(dv.classify("", "Realtek USB GbE Family Controller"), dv.NETWORK)
+        self.assertIs(dv.classify("0bda:8153", "Périphérique USB"), dv.NETWORK)
+        self.assertIs(dv.classify("0403:cc4d", "OpenPort 2.0 J2534"), dv.DIAG)
+        self.assertIs(dv.classify("0403:6001", "USB Serial Converter"), dv.SERIAL)
+
 if __name__ == "__main__":
     unittest.main()

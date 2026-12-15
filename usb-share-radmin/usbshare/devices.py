@@ -28,7 +28,8 @@ LICENSE = DeviceType("license", "Clé de licence (dongle)",
                      note="Vérifiez que la licence autorise l'usage à distance.")
 MCU = DeviceType("mcu", "Microcontrôleur / carte")
 BLUETOOTH = DeviceType("bluetooth", "Bluetooth")
-NETWORK = DeviceType("network", "Réseau")
+NETWORK = DeviceType("network", "Carte réseau",
+                     note="Ne pas partager : ce PC perdrait Internet et Radmin VPN.")
 HUB = DeviceType("hub", "Hub USB")
 OTHER = DeviceType("other", "Périphérique USB")
 
@@ -38,6 +39,10 @@ SERIAL_VIDS = {"0403", "1a86", "067b", "10c4", "04d8"}
 LICENSE_VIDS = {"0529", "064f", "096e", "04b9", "1bc0", "0471"}
 PRINTER_VIDS = {"04f9", "04a9", "04b8", "03f0", "043d", "0924"}
 MCU_VIDS = {"2341", "2a03", "1b4f", "239a", "2e8a"}
+# Cartes réseau USB (les partager couperait Internet / Radmin sur le PC qui partage)
+NETWORK_IDS = {"0bda:8150", "0bda:8151", "0bda:8152", "0bda:8153", "0bda:8155", "0bda:8156",
+               "0b95:1790", "0b95:772a", "0b95:772b", "0b95:7720", "0b95:178a", "2357:0601",
+               "0fe6:9700", "13b1:0041"}
 # Quelques interfaces de diagnostic connues (VID:PID)
 DIAG_IDS = {
     "0403:cc4d",  # Tactrix OpenPort 2.0 (J2534)
@@ -65,7 +70,9 @@ RULES = [
       "senselock", "marx"), LICENSE),
     (("arduino", "esp32", "raspberry", "pico", "stm32", "teensy"), MCU),
     (("bluetooth",), BLUETOOTH),
-    (("ethernet", "network", "wi-fi", "wifi", "wlan", "lan "), NETWORK),
+    (("ethernet", "network", "wi-fi", "wifi", "wlan", "lan ", "family controller", "gbe",
+      "gigabit", "fast ethernet", "nic ", "rndis", "802.11", "wireless", "sans fil",
+      "réseau", "tethering", "modem"), NETWORK),
     (("hub",), HUB),
     (("serial", "uart", "com port", "(com", "ftdi", "ch340", "cp210", "pl2303", "usb-serial"), SERIAL),
     (("input device", "hid"), HID),
@@ -83,6 +90,8 @@ def classify(vidpid: str = "", description: str = "") -> DeviceType:
     text = f" {(description or '').lower()} "
     if vp in DIAG_IDS or _has(text, DIAG_WORDS):
         return DIAG
+    if vp in NETWORK_IDS:
+        return NETWORK
     if vid in LICENSE_VIDS:
         return LICENSE
     for words, dtype in RULES:

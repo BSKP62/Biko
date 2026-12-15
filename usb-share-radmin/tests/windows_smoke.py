@@ -61,8 +61,8 @@ def first_launch():
     if server.available() or client.available():
         raise RuntimeError("un outil était déjà installé : test non significatif")
     popups = []
-    saved = {fn: getattr(messagebox, fn) for fn in ("showerror", "showinfo", "showwarning")}
-    for fn in saved:
+    saved = {fn: getattr(messagebox, fn) for fn in ("showerror", "showinfo", "showwarning", "askyesno")}
+    for fn in saved:   # askyesno (« Redémarrer maintenant ? ») -> réponse « non » (None)
         setattr(messagebox, fn, lambda *a, _fn=fn, **k: popups.append((_fn, a)))
     root = tk.Tk()
     app = gui.App(root)
@@ -95,6 +95,8 @@ def first_launch():
         time.sleep(1)
     else:
         raise RuntimeError("le service usbipd n'écoute pas sur le port 3240")
+    if not any(fn == "askyesno" and "Redémarrer le PC maintenant" in str(a) for fn, a in popups):
+        raise RuntimeError(f"le redémarrage n'a pas été proposé ; popups={popups}")
     return f"{int(time.time() - start)} s, sans clic | " + str(done[0][1]).replace("\n", " ")
 
 
