@@ -1,5 +1,6 @@
 """Interface graphique de USB Share Radmin."""
 
+import sys
 import queue
 import threading
 import time
@@ -46,6 +47,11 @@ class App:
         root.title(f"{APP_NAME} {__version__}")
         root.geometry("1100x680")
         root.minsize(860, 560)
+        if sys.platform == "win32":
+            try:
+                root.state("zoomed")      # plein écran : rien n'est coupé, même avec un zoom Windows
+            except tk.TclError:
+                pass
         self._style()
         self._build()
 
@@ -150,13 +156,13 @@ class App:
 
         # Bandeau affiché seulement si usbipd-win (outil de partage) n'est pas installé
         self.install_bar = ttk.Frame(t, padding=(10, 8), relief="groove")
-        ttk.Label(self.install_bar, style="Warn.TLabel",
-                  text="usbipd-win n'est pas installé : il est nécessaire pour partager vos USB.").pack(side="left")
         btn = ttk.Button(self.install_bar, text="Installer (inclus, 1 clic)",
                          command=lambda: self._install_tool("usbipd"))
-        btn.pack(side="right")
-        pb = ttk.Progressbar(self.install_bar, length=160, maximum=100)
-        pb.pack(side="right", padx=8)
+        btn.pack(side="left")
+        pb = ttk.Progressbar(self.install_bar, length=140, maximum=100)
+        pb.pack(side="left", padx=8)
+        ttk.Label(self.install_bar, style="Warn.TLabel", wraplength=600, justify="left",
+                  text="usbipd-win n'est pas installé : il est nécessaire pour partager vos USB.").pack(side="left")
         self.install_ui = {"usbipd": (self.install_bar, btn, pb, self.lbl_share_hint, self.server)}
 
         frame, self.tree_local = self._tree(
@@ -203,14 +209,14 @@ class App:
         self._use_anchor = ttk.Frame(t)
         self._use_anchor.pack(fill="x")
         bar = ttk.Frame(t, padding=(10, 8), relief="groove")
-        ttk.Label(bar, style="Warn.TLabel",
-                  text="usbip-win2 n'est pas installé : il est nécessaire pour utiliser un USB distant."
-                  ).pack(side="left")
         btn = ttk.Button(bar, text="Installer (inclus, 1 clic)",
                          command=lambda: self._install_tool("usbip-win2"))
-        btn.pack(side="right")
-        pb = ttk.Progressbar(bar, length=160, maximum=100)
-        pb.pack(side="right", padx=8)
+        btn.pack(side="left")
+        pb = ttk.Progressbar(bar, length=140, maximum=100)
+        pb.pack(side="left", padx=8)
+        ttk.Label(bar, style="Warn.TLabel", wraplength=600, justify="left",
+                  text="usbip-win2 n'est pas installé : il est nécessaire pour utiliser un USB distant."
+                  ).pack(side="left")
         self._client_install_ui = (bar, btn, pb, self._use_anchor, None)
         upper = ttk.Panedwindow(t, orient="horizontal")
         upper.pack(fill="both", expand=True)
