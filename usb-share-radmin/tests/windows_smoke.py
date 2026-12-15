@@ -42,6 +42,28 @@ def check(name, func, required=True):
 server = backend.ServerBackend()
 client = backend.ClientBackend()
 
+
+def auto_install():
+    """L'installation d'usbipd-win est faite par le logiciel lui-même (machine vierge)."""
+    from usbshare import installer
+    if server.available():
+        raise RuntimeError(f"usbipd-win était déjà installé ({server.tool}) : test non significatif")
+    steps = []
+    summary = installer.install_usbipd(log=steps.append)
+    server.refresh_tools()
+    if not server.available():
+        raise RuntimeError("usbipd.exe introuvable après installation")
+    for _ in range(30):                      # le service démarre en quelques secondes
+        if netutil.tcp_check("127.0.0.1", 3240, timeout=1):
+            break
+        time.sleep(1)
+    else:
+        raise RuntimeError("le service usbipd n'écoute pas sur le port 3240")
+    return summary + " | " + " | ".join(steps)
+
+
+check("Installation automatique d'usbipd-win", auto_install)
+
 check("Windows", lambda: backend.IS_WINDOWS)
 check("Administrateur", lambda: backend.is_admin())
 check("IP locales", netutil.local_ips, required=False)

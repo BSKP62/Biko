@@ -26,14 +26,6 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Installer usbipd-win (serveur)
-        run: |
-          gh release download --repo dorssel/usbipd-win --pattern "*x64.msi" --dir $env:RUNNER_TEMP
-          $msi = Get-ChildItem "$env:RUNNER_TEMP\*.msi" | Select-Object -First 1
-          Write-Host "Installation de $($msi.Name)"
-          Start-Process msiexec.exe -Wait -ArgumentList "/i `"$($msi.FullName)`" /qn /norestart"
-          Get-Service usbipd | Format-List Name,Status
-
       - name: Installer usbip-win2 (client)
         continue-on-error: true
         run: |
@@ -43,23 +35,6 @@ jobs:
           Write-Host "Installation de $($exe.Name)"
           Start-Process $exe.FullName -Wait -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=`"$env:RUNNER_TEMP\uw2.log`""
           Get-ChildItem "C:\Program Files\USBip" -ErrorAction SilentlyContinue | Format-Table Name
-
-      - name: Explorer usbipd-win (aide, état, pare-feu)
-        continue-on-error: true
-        run: |
-          $u = "C:\Program Files\usbipd-win\usbipd.exe"
-          & $u --version
-          & $u --help
-          & $u bind --help
-          & $u detach --help
-          & $u state --help
-          & $u state
-          & $u policy --help
-          Get-NetFirewallRule | Where-Object { $_.DisplayName -match "usbip" } | ForEach-Object {
-            $_ | Format-List DisplayName,Name,Enabled,Direction,Action,Profile
-            $_ | Get-NetFirewallAddressFilter | Format-List RemoteAddress
-            $_ | Get-NetFirewallPortFilter | Format-List Protocol,LocalPort
-          }
 
       - name: Installer Pillow (captures d'écran)
         run: python -m pip install pillow pystray

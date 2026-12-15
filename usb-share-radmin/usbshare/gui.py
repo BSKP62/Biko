@@ -7,7 +7,7 @@ import tkinter as tk
 import webbrowser
 from tkinter import messagebox, simpledialog, ttk
 
-from . import APP_NAME, __version__, autostart, backend, devices, netutil, report, updater
+from . import APP_NAME, __version__, autostart, backend, devices, installer, netutil, report, updater
 from .backend import CommandError, USBIP_PORT
 from .config import Config
 from .discovery import DISCOVERY_PORT, PEER_TIMEOUT, Discovery
@@ -146,6 +146,17 @@ class App:
         t = self.tab_share
         self.lbl_share_hint = ttk.Label(t, style="Info.TLabel", wraplength=900, justify="left")
         self.lbl_share_hint.pack(fill="x", pady=(0, 8))
+
+        # Bandeau affiché seulement si usbipd-win (outil de partage) n'est pas installé
+        self.install_bar = ttk.Frame(t, padding=(10, 8), relief="groove")
+        ttk.Label(self.install_bar, style="Warn.TLabel",
+                  text="usbipd-win n'est pas installé : il est nécessaire pour partager vos USB.").pack(side="left")
+        self.btn_install = ttk.Button(self.install_bar, text="Installer automatiquement",
+                                      command=self._install_usbipd)
+        self.btn_install.pack(side="right")
+        self.pb_install = ttk.Progressbar(self.install_bar, length=160, maximum=100)
+        self.pb_install.pack(side="right", padx=8)
+        self._install_anchor = self.lbl_share_hint
 
         frame, self.tree_local = self._tree(
             t, [("busid", "BUSID"), ("type", "Type"), ("desc", "Périphérique"), ("vidpid", "VID:PID"),
@@ -400,6 +411,9 @@ class App:
             ttk.Button(links, text="Télécharger usbip-win2 (pour se connecter)",
                        command=lambda: webbrowser.open(backend.URL_USBIP_WIN2)).pack(side="left")
         ttk.Button(links, text="Revérifier", command=self._recheck_tools).pack(side="right")
+        if backend.IS_WINDOWS:
+            ttk.Button(links, text="Installer usbipd-win automatiquement",
+                       command=self._install_usbipd).pack(side="right", padx=6)
         links2 = ttk.Frame(box)
         links2.pack(fill="x", pady=(6, 0))
         ttk.Button(links2, text="Créer un rapport de dépannage", command=self._make_report).pack(side="left")
@@ -516,9 +530,65 @@ class App:
         ]
         self.lbl_diag.configure(text="\n".join(lines))
 
+    def _update_install_bar(self):
+        if self.server.available():
+            self.install_bar.pack_forget()
+        elif not self.install_bar.winfo_ismapped():
+            self.install_bar.pack(fill="x", pady=(0, 8), after=self._install_anchor)
+
+    def _install_usbipd(self):
+        if not backend.IS_WINDOWS:
+            messagebox.showinfo(APP_NAME, "Sous Linux, installez les outils avec :\n"
+                                          "sudo apt install linux-tools-generic hwdata")
+            return
+        if not backend.is_admin():
+            messagebox.showwarning(APP_NAME, "L'installation demande les droits administrateur.\n"
+                                             "Cliquez sur « Relancer en administrateur » puis réessayez.")
+            return
+        if getattr(self, "_installing", False):
+            return
+        self._installing = True
+        self.btn_install.state(["disabled"])
+        self.pb_install["value"] = 0
+
+        def progress(pct):
+            self.ui_queue.put(("call", lambda: self.pb_install.configure(value=pct)))
+
+        def work():
+            return installer.install_usbipd(progress=progress,
+                                            log=lambda m: self.ui_queue.put(("log", m)))
+
+        def done(summary):
+            self._installing = False
+            self.btn_install.state(["!disabled"])
+            self.server.refresh_tools()
+            self._update_diag()
+            self._update_install_bar()
+            self.notify(summary)
+            self.hist("usbipd-win installé", "", "", summary)
+            # Pare-feu : on applique le réglage d'accès actuel (réseau Radmin par défaut)
+            self.bg(lambda: self.server.apply_access(DISCOVERY_PORT, self.cfg["access_mode"],
+                                                     list(self.cfg["allowed_ips"])),
+                    lambda _: self.log("Pare-feu configuré pour le partage."))
+            self.refresh_local()
+            messagebox.showinfo(APP_NAME, summary + "\n\nVous pouvez maintenant sélectionner le câble "
+                                                    "et cliquer sur « Partager ».")
+
+        def work_safe():
+            try:
+                return work()
+            finally:
+                def reset():
+                    if self._installing:
+                        self._installing = False
+                        self.btn_install.state(["!disabled"])
+                self.ui_queue.put(("call", reset))
+        self.bg(work_safe, done, "Installation d'usbipd-win")
+
     def _recheck_tools(self):
         self.server.refresh_tools()
         self.client.refresh_tools()
+        self._update_install_bar()
         self._update_diag()
         self._update_header()
         self.refresh_local()
@@ -550,6 +620,7 @@ class App:
             self.log("Outil client absent : " + self.client.tool_status())
         for host in self.cfg["favorites"]:
             self._put_peer_row(host, host, "?", "manuel")
+        self._update_install_bar()
         self.refresh_imported()
         self.discovery.query_all()
         self.bg(autostart.is_enabled, lambda on: self.var_autostart.set(bool(on)))

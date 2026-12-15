@@ -50,6 +50,7 @@ physiquement**, même si les deux PC sont à des kilomètres l'un de l'autre.
 | **Connecter dès qu'il se libère** : file d'attente, connexion automatique dès que l'appareil est libre | Utiliser un USB distant |
 | **Historique d'utilisation** (qui, quoi, quand), export vers Excel | Historique |
 | **Mises à jour automatiques** : vérification au démarrage, installation en un clic | Paramètres |
+| **Installation automatique d'usbipd-win** (téléchargement officiel, signature vérifiée, installation silencieuse) | Partager mes USB |
 | **Rapport de dépannage** : un .zip sur le Bureau, avec le journal et l'état des outils, à envoyer en cas de problème | Diagnostic & journal |
 | **Journal enregistré** sur le disque (`%APPDATA%\USBShareRadmin`) | Diagnostic & journal |
 
@@ -69,7 +70,14 @@ Sur **les deux PC** :
    (inutile si vous utilisez le `.exe` téléchargé depuis GitHub, voir plus bas).
 3. Copiez le dossier `usb-share-radmin`.
 
-Sur le **PC qui partage** ses USB : installez **usbipd-win** (fichier `.msi`).
+Sur le **PC qui partage** ses USB : lancez USB Share Radmin et cliquez sur **Installer
+automatiquement** dans le bandeau rouge. Le logiciel télécharge la dernière version officielle
+d'**usbipd-win** depuis GitHub, **vérifie sa signature numérique**, l'installe sans fenêtre à
+suivre, puis configure le pare-feu. Rien d'autre à faire.
+
+![Installation automatique](docs/capture-installation.png)
+
+(Installation manuelle possible : [usbipd-win](https://github.com/dorssel/usbipd-win/releases), fichier `.msi`.)
 
 Sur le **PC qui utilise** les USB distants : installez **usbip-win2** (fichier `.exe`, version
 « Release »).
@@ -187,6 +195,7 @@ usbshare/
   history.py    historique d'utilisation (CSV) + journal sur disque
   updater.py    vérification / installation des mises à jour (GitHub)
   report.py     rapport de dépannage (.zip)
+  installer.py  installation automatique d'usbipd-win (signature vérifiée)
   discovery.py  découverte automatique (UDP 32401, JSON)
   netutil.py    détection de l'IP Radmin, test de port
   config.py     préférences (%APPDATA%\USBShareRadmin\config.json)
