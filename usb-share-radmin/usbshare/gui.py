@@ -1,5 +1,6 @@
 """Interface graphique de USB Share Radmin."""
 
+import os
 import sys
 import queue
 import threading
@@ -14,6 +15,7 @@ from .config import Config
 from .discovery import DISCOVERY_PORT, PEER_TIMEOUT, Discovery
 from .history import History, LogFile
 from .tray import Tray
+from .role import detect_role
 
 RECONNECT_INTERVAL = 10  # secondes
 RELEASE_TIMEOUT = 60     # secondes avant refus automatique d'une demande de libération
@@ -23,6 +25,7 @@ SERVER_POLL = 5          # secondes
 class App:
     def __init__(self, root: tk.Tk, start_hidden: bool = False):
         self.root = root
+        self.role = detect_role()
         self.cfg = Config()
         self.history = History()
         self.logfile = LogFile()
@@ -646,11 +649,24 @@ class App:
         for host in self.cfg["favorites"]:
             self._put_peer_row(host, host, "?", "manuel")
         self._update_install_bar()
+        self._apply_role()
         self.refresh_imported()
         self.discovery.query_all()
         self.bg(autostart.is_enabled, lambda on: self.var_autostart.set(bool(on)))
         for host in self.cfg["favorites"]:
             self.discovery.query(host)
+
+    def _apply_role(self):
+        """Version « PC qui partage » ou « PC technicien » : bon onglet et installation sans clic."""
+        if not self.role:
+            return
+        tab, tool, backend_obj = ((self.tab_share, "usbipd", self.server) if self.role == "share"
+                                  else (self.tab_use, "usbip-win2", self.client))
+        self.notebook.select(tab)
+        self.log("Version " + ("PC qui partage" if self.role == "share" else "PC technicien") + ".")
+        if backend.IS_WINDOWS and backend.is_admin() and not backend_obj.available():
+            self.log(f"{installer.TOOLS[tool]['label']} absent : installation automatique…")
+            self.root.after(800, lambda: self._install_tool(tool))
 
     def _on_window_close(self):
         if self.cfg["minimize_to_tray"] and self.tray.available:

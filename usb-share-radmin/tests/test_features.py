@@ -49,9 +49,15 @@ class ConfigTests(unittest.TestCase):
         Config().set_alias("aaaa:bbbb", "1-1", "x")
         self.assertEqual(DEFAULTS["aliases"], {})
 
+class RoleTest(unittest.TestCase):
+    def test_detect(self):
+        from usbshare.role import detect_role as d
+        self.assertEqual(d([], r"C:\x\USBShareRadmin-PC-Partage.exe"), "share")
+        self.assertEqual(d([], "USBShareRadmin-PC-Technicien (1).exe"), "use")
+        self.assertEqual(d([], "USBShareRadmin.exe"), "")
+        self.assertEqual(d(["x", "--role=technicien"], "a.exe"), "use")
+        self.assertEqual(d(["x", "--role=partage"], "a.exe"), "share")
 
-if __name__ == "__main__":
-    unittest.main()
 
 
 class V12Tests(unittest.TestCase):
@@ -118,3 +124,7 @@ class V12Tests(unittest.TestCase):
             self.assertIn("diagnostic.txt", names)
             self.assertIn("usbshare.log", names)
             self.assertIn("USB Share Radmin", z.read("diagnostic.txt").decode())
+
+
+if __name__ == "__main__":
+    unittest.main()
