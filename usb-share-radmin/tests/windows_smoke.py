@@ -43,23 +43,59 @@ server = backend.ServerBackend()
 client = backend.ClientBackend()
 
 
-def auto_install():
-    """L'installation d'usbipd-win est faite par le logiciel lui-même (machine vierge)."""
+def bundled_present():
     from usbshare import installer
-    if server.available():
-        raise RuntimeError(f"usbipd-win était déjà installé ({server.tool}) : test non significatif")
-    steps = []
-    summary = installer.install_usbipd(log=steps.append)
+    found = {t: installer.find_bundled(t) for t in installer.TOOLS}
+    missing = [t for t, p in found.items() if not p]
+    if missing:
+        raise RuntimeError(f"installeur(s) non inclus : {missing}")
+    return " | ".join(f"{t}: {os.path.basename(p)}" for t, p in found.items())
+
+
+def first_launch():
+    """Vrai premier lancement sur un Windows vierge : le logiciel doit installer tout seul
+    usbipd-win ET usbip-win2 (inclus), sans aucun clic, puis afficher « Installation terminée »."""
+    import tkinter as tk
+    from tkinter import messagebox
+    from usbshare import gui
+    if server.available() or client.available():
+        raise RuntimeError("un outil était déjà installé : test non significatif")
+    popups = []
+    saved = {fn: getattr(messagebox, fn) for fn in ("showerror", "showinfo", "showwarning")}
+    for fn in saved:
+        setattr(messagebox, fn, lambda *a, _fn=fn, **k: popups.append((_fn, a)))
+    root = tk.Tk()
+    app = gui.App(root)
+    start = time.time()
+
+    def poll():
+        if any("Installation terminée" in str(a) for _, a in popups) or time.time() - start > 900:
+            app._on_close()
+            return
+        root.after(2000, poll)
+
+    root.after(2000, poll)
+    try:
+        root.mainloop()
+    finally:
+        for fn, f in saved.items():
+            setattr(messagebox, fn, f)
     server.refresh_tools()
+    client.refresh_tools()
+    done = [a for _, a in popups if "Installation terminée" in str(a)]
+    if not done:
+        raise RuntimeError(f"pas de message de fin en {int(time.time() - start)} s ; popups={popups}")
     if not server.available():
-        raise RuntimeError("usbipd.exe introuvable après installation")
-    for _ in range(30):                      # le service démarre en quelques secondes
+        raise RuntimeError("usbipd-win absent après le premier lancement")
+    if not client.available():
+        raise RuntimeError("usbip-win2 absent après le premier lancement")
+    for _ in range(30):
         if netutil.tcp_check("127.0.0.1", 3240, timeout=1):
             break
         time.sleep(1)
     else:
         raise RuntimeError("le service usbipd n'écoute pas sur le port 3240")
-    return summary + " | " + " | ".join(steps)
+    return f"{int(time.time() - start)} s, sans clic | " + str(done[0][1]).replace("\n", " ")
 
 
 def unsigned_rejected():
@@ -75,33 +111,8 @@ def unsigned_rejected():
 
 
 check("Fichier non signé refusé", unsigned_rejected)
-check("Installation automatique d'usbipd-win", auto_install)
-
-
-def bundled_present():
-    from usbshare import installer
-    found = {t: installer.find_bundled(t) for t in installer.TOOLS}
-    missing = [t for t, p in found.items() if not p]
-    if missing:
-        raise RuntimeError(f"installeur(s) non inclus : {missing}")
-    return " | ".join(f"{t}: {os.path.basename(p)}" for t, p in found.items())
-
-
-def auto_install_client():
-    """usbip-win2 installé par le logiciel depuis la copie incluse."""
-    from usbshare import installer
-    if client.available():
-        raise RuntimeError(f"usbip-win2 était déjà installé ({client.tool}) : test non significatif")
-    steps = []
-    summary = installer.install_usbip_win2(log=steps.append)
-    client.refresh_tools()
-    if not client.available():
-        raise RuntimeError("usbip.exe introuvable après installation")
-    return summary + " | " + " | ".join(steps)
-
-
 check("Installeurs inclus dans le logiciel", bundled_present)
-check("Installation automatique d'usbip-win2", auto_install_client)
+check("Premier lancement : installation automatique des deux outils", first_launch)
 
 check("Windows", lambda: backend.IS_WINDOWS)
 check("Administrateur", lambda: backend.is_admin())
