@@ -1,4 +1,4 @@
 """USB Share Radmin - partage de périphériques USB à distance via Radmin VPN (USB/IP)."""
 
-__version__ = "1.5.0"
+__version__ = "1.6.0"
 APP_NAME = "USB Share Radmin"

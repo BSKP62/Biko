@@ -561,7 +561,7 @@ class App:
             elif not bar.winfo_ismapped():
                 bar.pack(fill="x", pady=(0, 8), after=anchor)
 
-    def _install_tool(self, tool: str):
+    def _install_tool(self, tool: str, then=None):
         """Installe usbipd-win ("usbipd") ou usbip-win2 ("usbip-win2") depuis le .exe."""
         label = installer.TOOLS[tool]["label"]
         if not backend.IS_WINDOWS:
@@ -590,15 +590,31 @@ class App:
             try:
                 return installer.install(tool, progress=progress,
                                          log=lambda m: self.ui_queue.put(("log", m)))
+            except CommandError as e:
+                if then is None:
+                    raise
+                return CommandError(str(e))       # installation enchaînée : on continue
             finally:
                 self.ui_queue.put(("call", reset))
 
         def done(summary):
+            if isinstance(summary, CommandError):
+                self.log(f"Échec de l'installation de {label} : {summary}")
+                then(f"{label} : ÉCHEC ({str(summary).splitlines()[0]})")
+                return
             backend_obj.refresh_tools()
             self._update_diag()
             self._update_install_bar()
             self.notify(summary)
             self.hist(f"{label} installé", "", "", summary)
+            if then is not None:
+                if tool == "usbipd":
+                    self.bg(lambda: self.server.apply_access(DISCOVERY_PORT, self.cfg["access_mode"],
+                                                             list(self.cfg["allowed_ips"])),
+                            lambda _: self.log("Pare-feu configuré pour le partage."))
+                    self.refresh_local()
+                then(summary)
+                return
             if tool == "usbipd":
                 # Pare-feu : on applique le réglage d'accès actuel (réseau Radmin par défaut)
                 self.bg(lambda: self.server.apply_access(DISCOVERY_PORT, self.cfg["access_mode"],
@@ -657,16 +673,40 @@ class App:
             self.discovery.query(host)
 
     def _apply_role(self):
-        """Version « PC qui partage » ou « PC technicien » : bon onglet et installation sans clic."""
-        if not self.role:
+        """Premier lancement : installe sans clic les outils manquants.
+
+        Logiciel unique : les deux outils (partager + utiliser). Les versions « PC-Partage » /
+        « PC-Technicien » n'installent que le leur et ouvrent le bon onglet."""
+        if self.role:
+            self.notebook.select(self.tab_share if self.role == "share" else self.tab_use)
+            self.log("Version " + ("PC qui partage" if self.role == "share" else "PC technicien") + ".")
+        wanted = {"share": ["usbipd"], "use": ["usbip-win2"]}.get(self.role, ["usbipd", "usbip-win2"])
+        backends = {"usbipd": self.server, "usbip-win2": self.client}
+        todo = [t for t in wanted if not backends[t].available()]
+        if not todo or not backend.IS_WINDOWS or not backend.is_admin():
             return
-        tab, tool, backend_obj = ((self.tab_share, "usbipd", self.server) if self.role == "share"
-                                  else (self.tab_use, "usbip-win2", self.client))
-        self.notebook.select(tab)
-        self.log("Version " + ("PC qui partage" if self.role == "share" else "PC technicien") + ".")
-        if backend.IS_WINDOWS and backend.is_admin() and not backend_obj.available():
-            self.log(f"{installer.TOOLS[tool]['label']} absent : installation automatique…")
-            self.root.after(800, lambda: self._install_tool(tool))
+        self.log("Installation automatique : " + ", ".join(installer.TOOLS[t]["label"] for t in todo) + "…")
+        results = []
+
+        def next_tool(summary=None):
+            if summary:
+                results.append(summary)
+            if todo:
+                tool = todo.pop(0)
+                self.notebook.select(self.tab_share if tool == "usbipd" else self.tab_use)
+                self._install_tool(tool, then=next_tool)
+                return
+            self._update_install_bar()
+            self._update_diag()
+            self._update_header()
+            msg = "Installation terminée :\n\n" + "\n".join("• " + r for r in results)
+            if any("usbip-win2" in r and "ÉCHEC" not in r for r in results):
+                msg += ("\n\nRedémarrez le PC (nouveau pilote USB), puis relancez USB Share Radmin.")
+            msg += ("\n\nPour partager : onglet « Partager mes USB », choisissez le câble puis « Partager »."
+                    "\nPour utiliser un USB distant : onglet « Utiliser un USB distant ».")
+            messagebox.showinfo(APP_NAME, msg)
+
+        self.root.after(800, next_tool)
 
     def _on_window_close(self):
         if self.cfg["minimize_to_tray"] and self.tray.available:

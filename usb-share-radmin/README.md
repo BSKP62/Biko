@@ -70,12 +70,12 @@ Sur **les deux PC** :
    (inutile si vous utilisez le `.exe` téléchargé depuis GitHub, voir plus bas).
 3. Copiez le dossier `usb-share-radmin`.
 
-**Deux liens directs**, un par PC (le même logiciel, qui s'adapte selon le fichier) :
+**Un seul logiciel, un seul lien, pour les deux PC** :
+https://github.com/BSKP62/Biko/releases/download/usb-share-radmin-latest/USBShareRadmin.exe
 
-* PC qui partage le câble : https://github.com/BSKP62/Biko/releases/download/usb-share-radmin-latest/USBShareRadmin-PC-Partage.exe
-* PC du technicien : https://github.com/BSKP62/Biko/releases/download/usb-share-radmin-latest/USBShareRadmin-PC-Technicien.exe
-
-Chaque version ouvre directement le bon onglet et installe toute seule l'outil nécessaire.
+Au premier lancement, il installe tout seul les deux outils (partager et utiliser), puis
+demande de redémarrer le PC. (Il existe aussi des versions limitées à un rôle :
+`USBShareRadmin-PC-Partage.exe` et `USBShareRadmin-PC-Technicien.exe`.)
 
 **Un seul téléchargement** : `USBShareRadmin.exe` contient déjà les installeurs officiels
 d'**usbipd-win** (pour partager) et d'**usbip-win2** (pour utiliser). Aucun autre fichier à

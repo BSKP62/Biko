@@ -138,7 +138,7 @@ jobs:
           $tag = "usb-share-radmin-latest"
           $ver = (Select-String -Path usbshare/__init__.py -Pattern '__version__ = "(.*)"').Matches[0].Groups[1].Value
           gh release delete $tag --repo "${{ github.repository }}" --yes --cleanup-tag 2>$null
-          $notes = "Logiciel de partage USB via Radmin VPN.`n`n- PC qui partage le câble : **USBShareRadmin-PC-Partage.exe**`n- PC du technicien : **USBShareRadmin-PC-Technicien.exe**`n`nLes outils USB/IP sont inclus et s'installent tout seuls. Il faut seulement Radmin VPN.`n`nConstruit depuis le commit ${{ github.sha }}."
+          $notes = "Logiciel de partage USB via Radmin VPN.`n`nTéléchargez **USBShareRadmin.exe** : un seul logiciel pour partager ET utiliser. Au premier lancement il installe tout seul les deux outils USB/IP inclus. Il faut seulement Radmin VPN.`n`n(Versions limitées à un rôle : USBShareRadmin-PC-Partage.exe / USBShareRadmin-PC-Technicien.exe)`n`nConstruit depuis le commit ${{ github.sha }}."
           gh release create $tag paquet/USBShareRadmin.exe paquet/USBShareRadmin-PC-Partage.exe paquet/USBShareRadmin-PC-Technicien.exe `
             --repo "${{ github.repository }}" --target "${{ github.sha }}" `
             --title "USB Share Radmin $ver" --notes $notes --latest
