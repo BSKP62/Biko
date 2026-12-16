@@ -863,7 +863,7 @@ class App:
 
         sel = self._selected(self.tree_local)
         self.tree_local.delete(*self.tree_local.get_children())
-        rank = {devices.DIAG.key: 0, devices.SERIAL.key: 1, devices.NETWORK.key: 9}
+        rank = {devices.DIAG.key: 0, devices.SERIAL.key: 1, devices.NETWORK.key: 2}
         for d in sorted(devs, key=lambda d: rank.get(devices.classify(d.vidpid, d.description).key, 5)):
             low = d.state.lower()
             if low.startswith("attached") or d.busid in users:
@@ -876,7 +876,7 @@ class App:
                 state = d.state
             dtype = devices.classify(d.vidpid, d.description)
             tags = (("inuse",) if d.busid in users else ("shared",) if d.shared
-                    else ("danger",) if dtype is devices.NETWORK else ())
+                    else ())
             self.tree_local.insert("", "end", iid=d.busid, tags=tags, values=(
                 d.busid, dtype.label, names[d.busid], d.vidpid, state,
                 self._peer_name(users.get(d.busid, "")),
@@ -885,7 +885,7 @@ class App:
             self.tree_local.selection_set(sel)
         elif not sel:   # on présélectionne le câble de diagnostic s'il y en a un
             first = next((d.busid for d in devs if devices.classify(d.vidpid, d.description)
-                          in (devices.DIAG, devices.SERIAL)), None)
+                          in (devices.DIAG, devices.SERIAL, devices.NETWORK)), None)
             if first:
                 self.tree_local.selection_set(first)
         in_use = len(users)
@@ -953,14 +953,17 @@ class App:
 
         dev = next((d for d in self.local_devices if d.busid == busid), None)
         name = self._display_name(dev) if dev else busid
-        if share and dev and devices.classify(dev.vidpid, dev.description) is devices.NETWORK:
+        if (share and dev and devices.classify(dev.vidpid, dev.description) is devices.NETWORK
+                and dev.vidpid not in self.cfg["network_ok"]):
             if not messagebox.askyesno(
-                    APP_NAME, f"« {name} » est une CARTE RÉSEAU.\n\nSi vous la partagez, ce PC perd "
-                              "Internet et Radmin VPN : la connexion sera coupée et vous ne pourrez "
-                              "plus la rétablir à distance.\n\nPour un diagnostic, partagez le câble "
-                              "(pass-thru / interface OBD), pas la carte réseau.\n\nPartager quand même ?",
-                    icon="warning", default="no"):
+                    APP_NAME, f"« {name} » est une carte réseau USB.\n\n"
+                              "• Si c'est l'adaptateur relié à la VOITURE (câble ENET / DoIP) : "
+                              "répondez OUI.\n\n"
+                              "• Si c'est elle qui donne Internet à ce PC : répondez NON, sinon ce PC "
+                              "perdra Internet et Radmin VPN.\n\n"
+                              "C'est l'adaptateur relié à la voiture ?", icon="question"):
                 return
+            self.cfg["network_ok"] = list(self.cfg["network_ok"]) + [dev.vidpid]   # ne plus redemander
 
         def done(out):
             self.log(f"{what} : OK" + (f"\n{out}" if out else ""))
@@ -1244,7 +1247,9 @@ class App:
                 messagebox.showinfo(APP_NAME, f"« {desc} » est maintenant branché virtuellement sur CE PC.\n\n"
                                     "Lancez votre logiciel de diagnostic comme si le câble était ici.\n\n"
                                     "S'il ne le voit pas : installez sur CE PC le pilote / logiciel du "
-                                    "fabricant du câble (pilote J2534), puis débranchez et reconnectez.")
+                                    "fabricant du câble (pilote J2534), puis débranchez et reconnectez.\n\n"
+                                    "Câble ENET / DoIP : une nouvelle carte réseau apparaît sur CE PC ; "
+                                    "votre logiciel de diagnostic l'utilise directement.")
             self.hist("Connecté ici", desc, self._peer_name(host))
             if out:
                 self.log(out)

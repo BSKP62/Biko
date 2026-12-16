@@ -33,6 +33,7 @@ DEFAULTS = {
     "minimize_to_tray": True,
     "notifications": True,
     "check_updates": True,
+    "network_ok": [],         # "vid:pid" de cartes réseau USB confirmées (câble DoIP / ENET)
 }
 
 

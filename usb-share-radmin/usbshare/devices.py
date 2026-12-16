@@ -28,8 +28,8 @@ LICENSE = DeviceType("license", "Clé de licence (dongle)",
                      note="Vérifiez que la licence autorise l'usage à distance.")
 MCU = DeviceType("mcu", "Microcontrôleur / carte")
 BLUETOOTH = DeviceType("bluetooth", "Bluetooth")
-NETWORK = DeviceType("network", "Carte réseau",
-                     note="Ne pas partager : ce PC perdrait Internet et Radmin VPN.")
+NETWORK = DeviceType("network", "Carte réseau USB (DoIP / ENET)",
+                     note="À partager seulement si elle est reliée à la voiture, pas si elle donne Internet.")
 HUB = DeviceType("hub", "Hub USB")
 OTHER = DeviceType("other", "Périphérique USB")
 
