@@ -70,6 +70,38 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(devs[0].description, "SanDisk Corp. : Ultra")
         self.assertEqual(devs[0].vidpid, "0781:5581")
 
+    def test_remote_list_usbip_win2(self):
+        # sortie réelle de usbip-win2 0.9.x (userspace/usbip/list.cpp : "{:^11}: {}")
+        text = ("Exportable USB devices\n"
+                "======================\n"
+                "    1-1    : Realtek Semiconductor Corp. : RTL8152 Fast Ethernet Adapter (0bda:8152)\n"
+                "           : USB\\VID_0BDA&PID_8152\\000001\n"
+                "           : (Defined at Interface level) (00/00/00)\n"
+                "           :  0 - Vendor Specific Class/?/? (ff/ff/00)\n"
+                "\n"
+                "   10-12   : unknown vendor : unknown product (0403:cc4d)\n"
+                "           : USB\\VID_0403&PID_CC4D\\A1\n"
+                "           : (Defined at Interface level) (00/00/00)\n\n")
+        devs = backend.parse_remote_list(text)
+        self.assertEqual([d.busid for d in devs], ["1-1", "10-12"])
+        self.assertEqual(devs[0].vidpid, "0bda:8152")
+        self.assertIn("RTL8152", devs[0].description)
+        self.assertEqual(devs[1].vidpid, "0403:cc4d")
+
+    def test_port_list_usbip_win2(self):
+        text = ("Imported USB devices\n"
+                "====================\n"
+                "Port 01: device in use at High Speed(480Mbps)\n"
+                "         Realtek Semiconductor Corp. : RTL8152 Fast Ethernet Adapter (0bda:8152)\n"
+                "           -> usbip://26.147.38.86:3240/1-1\n"
+                "           -> remote bus/dev: 001/001\n"
+                "           -> serial: \n"
+                "           -> mode: \n")
+        items = backend.parse_port_list(text)
+        self.assertEqual(len(items), 1)
+        self.assertEqual((items[0].port, items[0].host, items[0].busid), ("1", "26.147.38.86", "1-1"))
+        self.assertIn("RTL8152", items[0].description)
+
     def test_port_list(self):
         items = backend.parse_port_list(PORT_LIST)
         self.assertEqual(len(items), 2)

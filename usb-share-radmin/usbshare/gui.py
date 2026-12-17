@@ -1183,6 +1183,11 @@ class App:
         def done(devs):
             if host != self.current_host:
                 return
+            peer = self.peers.get(host)
+            if not devs and peer and peer.devices:
+                # secours : l'annonce du PC distant indique des USB partagés
+                devs = [backend.RemoteDevice(d["busid"], d.get("desc", ""), d.get("vidpid", ""))
+                        for d in peer.devices if d.get("busid")]
             self.remote_devices = devs
             self.tree_remote.delete(*self.tree_remote.get_children())
             for d in devs:

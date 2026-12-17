@@ -218,7 +218,8 @@ def parse_linux_local_list(text: str, shared_busids=()):
     return devices
 
 
-_RE_REMOTE_ROW = re.compile(rf"^\s*({_BUSID}):\s*(.*?)\s*$")
+# usbip-win2 centre le busid sur 11 colonnes : "    1-1    : Realtek… (0bda:8152)"
+_RE_REMOTE_ROW = re.compile(rf"^\s*({_BUSID})\s*:\s*(.*?)\s*$")
 
 
 def parse_remote_list(text: str):
