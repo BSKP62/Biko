@@ -225,6 +225,54 @@ check("Types d'appareils", lambda: [(d.busid, __import__("usbshare.devices", fro
     d.vidpid, d.description).label) for d in server.list_devices()])
 check("Client -> usbip list -r 127.0.0.1 (brut)", lambda: backend.run(
     [client.tool, "list", "-r", "127.0.0.1"], timeout=20)[1].replace("\n", " | "), required=False)
+def fake_usbip_server_list():
+    """Faux serveur USB/IP (protocole réel, OP_REQ_DEVLIST) qui annonce un adaptateur réseau USB.
+    Le vrai usbip.exe (usbip-win2) l'interroge et notre analyseur doit retrouver l'appareil."""
+    import struct
+    import threading
+    srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(5)
+    port = srv.getsockname()[1]
+    seen = []
+
+    def recv_exact(c, n):
+        buf = b""
+        while len(buf) < n:
+            chunk = c.recv(n - len(buf))
+            if not chunk:
+                break
+            buf += chunk
+        return buf
+
+    def serve():
+        srv.settimeout(30)
+        try:
+            c, _ = srv.accept()
+        except OSError:
+            return
+        with c:
+            req = recv_exact(c, 8)
+            seen.append(req.hex())
+            dev = struct.pack(">256s32sIIIHHHBBBBBB",
+                              b"/sys/devices/fake/1-1", b"1-1", 1, 2, 3,
+                              0x0BDA, 0x8152, 0x3000, 0, 0, 0, 1, 1, 1)
+            intf = struct.pack(">BBBB", 0xFF, 0xFF, 0x00, 0)
+            c.sendall(struct.pack(">HHII", 0x0111, 0x0005, 0, 1) + dev + intf)
+
+    t = threading.Thread(target=serve, daemon=True)
+    t.start()
+    code, out = backend.run([client.tool, "-t", str(port), "list", "-r", "127.0.0.1"], timeout=30)
+    t.join(5)
+    srv.close()
+    devs = backend.parse_remote_list(out)
+    if not devs or devs[0].busid != "1-1" or devs[0].vidpid != "0bda:8152":
+        raise RuntimeError(f"appareil non retrouvé ; code={code} requête={seen} sortie={out!r}")
+    return f"{devs[0].busid} {devs[0].vidpid} {devs[0].description} | sortie brute : " + out.replace("\n", " / ")
+
+
+check("Liste distante réelle (faux serveur USB/IP + vrai usbip.exe)", fake_usbip_server_list)
 check("Client -> liste distante analysée", lambda: client.list_remote("127.0.0.1"), required=False)
 check("usbip port", lambda: client.imported(), required=False)
 

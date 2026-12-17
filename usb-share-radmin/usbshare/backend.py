@@ -462,7 +462,10 @@ class ClientBackend:
     def attach(self, host: str, busid: str):
         self._require()
         self._prepare()
-        return run_ok([self.tool, "attach", "-r", host, "-b", busid], timeout=45)
+        cmd = [self.tool, "attach", "-r", host, "-b", busid]
+        if IS_WINDOWS:   # usbip-win2 : pas de tentatives en arrière-plan, notre boucle de reconnexion s'en charge
+            cmd.append("--once")
+        return run_ok(cmd, timeout=45)
 
     def detach(self, port: str):
         self._require()
