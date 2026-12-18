@@ -1,0 +1,149 @@
+name: USB Share Radmin - tester puis publier
+
+on:
+  push:
+    paths:
+      - "usb-share-radmin/**"
+      - ".github/workflows/usb-share-radmin.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+
+concurrency:
+  group: usb-share-radmin-release
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: usb-share-radmin
+        shell: pwsh
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Inclure les installeurs usbipd-win et usbip-win2 (+ licences)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          New-Item -ItemType Directory -Force bundled | Out-Null
+          gh release download --repo dorssel/usbipd-win --pattern "*x64.msi" --dir bundled --clobber
+          gh release download --repo vadimgrn/usbip-win2 --pattern "*x64.exe" --dir bundled --clobber
+          foreach ($r in @("dorssel/usbipd-win", "vadimgrn/usbip-win2")) {
+            $tag = gh api "repos/$r/releases/latest" --jq .tag_name
+            $lic = gh api "repos/$r/license" --jq .content
+            $txt = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($lic))
+            $name = ($r -split "/")[1]
+            Set-Content -Path "bundled/LICENCE-$name.txt" -Value $txt -Encoding utf8
+            Add-Content -Path "bundled/SOURCES.txt" -Value "$name $tag : https://github.com/$r/tree/$tag" -Encoding utf8
+          }
+          Get-ChildItem bundled | Format-Table Name,Length
+
+      - name: Installer Pillow (captures d'écran)
+        run: python -m pip install pillow pystray
+
+      - name: Test complet sur Windows
+        env:
+          SMOKE_OUT: ${{ runner.temp }}
+        run: python tests/windows_smoke.py
+
+      - name: Le .exe démarre-t-il ?
+        if: always()
+        run: |
+          python -m pip install pyinstaller
+          python -m PyInstaller --noconfirm --onefile --windowed --hidden-import pystray._win32 --add-data "bundled;bundled" --name USBShareRadmin run.py | Out-Null
+          $p = Start-Process dist\USBShareRadmin.exe -PassThru
+          Start-Sleep -Seconds 15
+          if ($p.HasExited) { Write-Error "Le .exe s'est fermé (code $($p.ExitCode))"; exit 1 }
+          Write-Host "Le .exe tourne toujours après 15 s : OK"
+          Stop-Process -Id $p.Id -Force
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: resultats-test-windows
+          path: |
+            ${{ runner.temp }}/smoke-*
+            ${{ runner.temp }}/uw2.log
+
+  release:
+    name: Construire et publier le .exe (si les tests passent)
+    needs: smoke
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    permissions:
+      contents: write   # publier la version téléchargeable
+    defaults:
+      run:
+        working-directory: usb-share-radmin
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Inclure les installeurs usbipd-win et usbip-win2 (+ licences)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          New-Item -ItemType Directory -Force bundled | Out-Null
+          gh release download --repo dorssel/usbipd-win --pattern "*x64.msi" --dir bundled --clobber
+          gh release download --repo vadimgrn/usbip-win2 --pattern "*x64.exe" --dir bundled --clobber
+          foreach ($r in @("dorssel/usbipd-win", "vadimgrn/usbip-win2")) {
+            $tag = gh api "repos/$r/releases/latest" --jq .tag_name
+            $lic = gh api "repos/$r/license" --jq .content
+            $txt = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($lic))
+            $name = ($r -split "/")[1]
+            Set-Content -Path "bundled/LICENCE-$name.txt" -Value $txt -Encoding utf8
+            Add-Content -Path "bundled/SOURCES.txt" -Value "$name $tag : https://github.com/$r/tree/$tag" -Encoding utf8
+          }
+          Get-ChildItem bundled | Format-Table Name,Length
+
+      - name: Installer PyInstaller
+        run: python -m pip install --upgrade pip pyinstaller pystray pillow
+
+      - name: Construire USBShareRadmin.exe
+        run: python -m PyInstaller --noconfirm --onefile --windowed --uac-admin --hidden-import pystray._win32 --add-data "bundled;bundled" --name USBShareRadmin run.py
+
+      - name: Préparer le paquet
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force paquet | Out-Null
+          Copy-Item dist\USBShareRadmin.exe paquet\
+          Copy-Item dist\USBShareRadmin.exe paquet\USBShareRadmin-PC-Partage.exe
+          Copy-Item dist\USBShareRadmin.exe paquet\USBShareRadmin-PC-Technicien.exe
+          Copy-Item README.md paquet\LISEZMOI.md
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: USBShareRadmin-windows
+          path: usb-share-radmin/paquet/
+          retention-days: 90
+
+      - name: Publier la version téléchargeable (lien direct, sans compte)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "usb-share-radmin-latest"
+          $ver = (Select-String -Path usbshare/__init__.py -Pattern '__version__ = "(.*)"').Matches[0].Groups[1].Value
+          gh release delete $tag --repo "${{ github.repository }}" --yes --cleanup-tag 2>$null
+          $notes = "Logiciel de partage USB via Radmin VPN.`n`nTéléchargez **USBShareRadmin.exe** : un seul logiciel pour partager ET utiliser. Au premier lancement il installe tout seul les deux outils USB/IP inclus. Il faut seulement Radmin VPN.`n`n(Versions limitées à un rôle : USBShareRadmin-PC-Partage.exe / USBShareRadmin-PC-Technicien.exe)`n`nConstruit depuis le commit ${{ github.sha }}."
+          gh release create $tag paquet/USBShareRadmin.exe paquet/USBShareRadmin-PC-Partage.exe paquet/USBShareRadmin-PC-Technicien.exe `
+            --repo "${{ github.repository }}" --target "${{ github.sha }}" `
+            --title "USB Share Radmin $ver" --notes $notes --latest
