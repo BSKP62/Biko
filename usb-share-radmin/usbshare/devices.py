@@ -28,7 +28,9 @@ LICENSE = DeviceType("license", "Clé de licence (dongle)",
                      note="Vérifiez que la licence autorise l'usage à distance.")
 MCU = DeviceType("mcu", "Microcontrôleur / carte")
 BLUETOOTH = DeviceType("bluetooth", "Bluetooth")
-NETWORK = DeviceType("network", "Carte réseau USB (DoIP / ENET)",
+PHONE = DeviceType("phone", "Téléphone / tablette",
+                   note="Conserver ce périphérique sur le PC local pour le partage de connexion.")
+NETWORK = DeviceType("network", "Carte réseau USB",
                      note="À partager seulement si elle est reliée à la voiture, pas si elle donne Internet.")
 HUB = DeviceType("hub", "Hub USB")
 OTHER = DeviceType("other", "Périphérique USB")
@@ -70,9 +72,6 @@ RULES = [
       "senselock", "marx"), LICENSE),
     (("arduino", "esp32", "raspberry", "pico", "stm32", "teensy"), MCU),
     (("bluetooth",), BLUETOOTH),
-    (("ethernet", "network", "wi-fi", "wifi", "wlan", "lan ", "family controller", "gbe",
-      "gigabit", "fast ethernet", "nic ", "rndis", "802.11", "wireless", "sans fil",
-      "réseau", "tethering", "modem"), NETWORK),
     (("hub",), HUB),
     (("serial", "uart", "com port", "(com", "ftdi", "ch340", "cp210", "pl2303", "usb-serial"), SERIAL),
     (("input device", "hid"), HID),
@@ -84,14 +83,46 @@ def _has(text: str, words) -> bool:
     return any(re.search(r"(?<![a-z0-9])" + re.escape(w), text) for w in words)
 
 
+NETWORK_WORDS = (
+    "ethernet", "network", "wi-fi", "wifi", "wlan", "lan ", "family controller", "gbe",
+    "gigabit", "fast ethernet", "nic ", "rndis", "802.11", "wireless", "sans fil",
+    "réseau", "reseau", "tethering", "modem", "usb lan", "cdc ncm", "cdc ecm",
+    "enet", "doip", "rtl815", "ax88179", "ax88772", "ndis",
+)
+
+
+def network_hint(vidpid, description):
+    return ((vidpid or "").lower() in NETWORK_IDS
+            or _has(" " + (description or "").lower() + " ", NETWORK_WORDS))
+
+
+def phone_hint(description):
+    text = " " + (description or "").lower() + " "
+    return _has(text, ("iphone", "ipad", "apple mobile device", "android", "smartphone",
+                       "téléphone", "telephone", "mobile phone", "mtp usb device", "usb tethering",
+                       "partage de connexion", "samsung mobile", "google pixel"))
+
+
+def protected_hint(dev):
+    return phone_hint(dev.description) or network_hint(dev.vidpid, dev.description)
+
+
+def diagnostic_candidate(devs):
+    """Une interface de diagnostic identifiable, et aucune autre candidate."""
+    options = [d for d in devs if classify(d.vidpid, d.description) is DIAG]
+    return options[0] if len(options) == 1 else None
+
+
 def classify(vidpid: str = "", description: str = "") -> DeviceType:
     vp = (vidpid or "").lower()
     vid = vp.split(":")[0] if ":" in vp else ""
     text = f" {(description or '').lower()} "
+    if phone_hint(text):
+        return PHONE
+    if network_hint(vp, text):
+        return NETWORK
     if vp in DIAG_IDS or _has(text, DIAG_WORDS):
         return DIAG
-    if vp in NETWORK_IDS:
-        return NETWORK
     if vid in LICENSE_VIDS:
         return LICENSE
     for words, dtype in RULES:

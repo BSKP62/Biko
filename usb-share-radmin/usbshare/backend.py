@@ -373,24 +373,14 @@ class ServerBackend:
         return run_ok([self.tool, "bind", "-b", busid])
 
     def apply_access(self, discovery_port: int, mode: str, allowed_ips):
-        """Applique le contrôle d'accès dans le pare-feu Windows.
-
-        mode "radmin" : tout le réseau Radmin peut se connecter (règle usbipd d'origine active).
-        mode "list"   : seules les IP `allowed_ips` peuvent se connecter ; la règle d'origine
-                        d'usbipd-win (qui autorise tout le sous-réseau local) est désactivée.
-        """
+        """Désactiver la règle locale générale dans les deux modes puis vérifier les règles."""
+        from . import firewall
         if not IS_WINDOWS:
-            raise CommandError("Le contrôle d'accès automatique n'est disponible que sous Windows.")
-        if mode == "list":
-            if not allowed_ips:
-                raise CommandError("Ajoutez au moins un PC autorisé.")
-            out = self.open_firewall(discovery_port, allowed_ips)
-            run_quiet(["netsh", "advfirewall", "firewall", "set", "rule",
-                       f"name={USBIPD_FIREWALL_RULE}", "new", "enable=no"])
-        else:
-            out = self.open_firewall(discovery_port)
-            run_quiet(["netsh", "advfirewall", "firewall", "set", "rule",
-                       f"name={USBIPD_FIREWALL_RULE}", "new", "enable=yes"])
+            raise CommandError("Le contrôle d’accès automatique nécessite Windows.")
+        targets = firewall.addresses(mode, allowed_ips)
+        firewall.disable_general_rule()
+        out = self._write_rules(discovery_port, targets)
+        firewall.verify(discovery_port, targets)
         return out
 
     def unshare(self, busid: str):
@@ -400,14 +390,10 @@ class ServerBackend:
         return run_ok([self.tool, "unbind", "-b", busid])
 
     def open_firewall(self, discovery_port: int, allowed_ips=None):
-        """Autorise USB/IP (TCP 3240) depuis le réseau Radmin, ou seulement depuis `allowed_ips`.
+        return self.apply_access(discovery_port, "radmin" if allowed_ips is None else "list", allowed_ips)
 
-        La découverte (UDP) reste ouverte à tout le réseau Radmin, pour être trouvé.
-        """
-        if not IS_WINDOWS:
-            raise CommandError("Sous Linux, ouvrez le port TCP 3240 dans votre pare-feu "
-                               "(ufw allow from 26.0.0.0/8 to any port 3240).")
-        usbip_remote = ",".join(allowed_ips) if allowed_ips else "26.0.0.0/8"
+    def _write_rules(self, discovery_port, targets):
+        usbip_remote = ",".join(targets)
         rules = [
             ("USB Share Radmin - USBIP", "TCP", USBIP_PORT, usbip_remote),
             ("USB Share Radmin - Decouverte", "UDP", discovery_port, "26.0.0.0/8"),
@@ -474,5 +460,10 @@ class ClientBackend:
     def imported(self):
         self._require()
         self._prepare()
-        code, out = run([self.tool, "port"])
-        return parse_port_list(out)
+        out = run_ok([self.tool, "port"])
+        ports = parse_port_list(out)
+        if any(not p.host or not p.busid for p in ports):
+            raise CommandError("Réponse usbip port incomplète. Les connexions seront revérifiées.")
+        if not ports and out and "imported usb devices" not in out.lower():
+            raise CommandError("Réponse usbip port inconnue. Les connexions seront revérifiées.")
+        return ports

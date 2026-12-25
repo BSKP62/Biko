@@ -2,12 +2,13 @@
 
 Petit protocole JSON sur UDP :
   - un serveur qui partage diffuse régulièrement une « annonce » (broadcast
-    26.255.255.255 + 255.255.255.255 ; Radmin VPN relaie les broadcasts) ;
+    26.255.255.255 sur Radmin) ;
   - un client peut aussi envoyer une « requête » directement à une IP, le
     serveur lui répond par une annonce (utile si les broadcasts sont bloqués).
 """
 
 import json
+import re
 import socket
 import threading
 import time
@@ -103,12 +104,8 @@ class Discovery:
             pass
 
     def broadcast_announce(self):
-        data = self._payload("announce")
-        targets = ["255.255.255.255"]
         if netutil.get_radmin_ip():
-            targets.insert(0, netutil.RADMIN_BROADCAST)
-        for t in targets:
-            self._send(data, t)
+            self._send(self._payload("announce"), netutil.RADMIN_BROADCAST)
 
     def send_message(self, host: str, kind: str, **fields):
         """Envoie un message applicatif (ex. demande de libération) à `host`."""
@@ -123,8 +120,8 @@ class Discovery:
         self._send(self._payload("query"), host)
 
     def query_all(self):
-        self._send(self._payload("query"), netutil.RADMIN_BROADCAST)
-        self._send(self._payload("query"), "255.255.255.255")
+        if netutil.get_radmin_ip():
+            self._send(self._payload("query"), netutil.RADMIN_BROADCAST)
 
     # ------------------------------------------------------------------ #
     def _announce_loop(self):
@@ -157,12 +154,24 @@ class Discovery:
             if not isinstance(msg, dict) or msg.get("magic") != MAGIC:
                 continue
             kind = msg.get("t")
+            if not isinstance(kind, str):
+                continue
             if kind == "query":
                 if self.announce_enabled:
                     self._send(self._payload("announce"), ip, src_port)
             elif kind == "announce":
-                devices = [d for d in msg.get("devices", [])
-                           if isinstance(d, dict) and "busid" in d]
+                values = msg.get("devices")
+                if not isinstance(values, list):
+                    continue
+                devices = []
+                for item in values[:MAX_DEVICES]:
+                    if not isinstance(item, dict):
+                        continue
+                    key = item.get("busid")
+                    if not isinstance(key, str) or not re.fullmatch(r"\d+-\d+(?:\.\d+)*", key):
+                        continue
+                    devices.append({k: str(item[k])[:80] for k in ("busid", "alias", "desc", "vidpid", "user")
+                                    if k in item})
                 peer = Peer(ip=ip, name=str(msg.get("name", ip))[:40],
                             devices=devices, last_seen=time.time(),
                             sharing=bool(msg.get("sharing", True)))

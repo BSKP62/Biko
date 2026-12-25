@@ -154,7 +154,7 @@ def access_list_mode():
 def access_radmin_mode():
     server.apply_access(32401, "radmin", [])
     ours, theirs = fw_rule("USB Share Radmin - USBIP"), fw_rule("usbipd")
-    if "26.0.0.0" not in ours or "True" not in theirs:
+    if "26.0.0.0" not in ours or "False" not in theirs:
         raise RuntimeError(f"ours={ours} theirs={theirs}")
     return f"notre règle = {ours} | règle usbipd = {theirs}"
 

@@ -4,6 +4,7 @@ La vérification interroge uniquement l'API publique de GitHub, sans envoyer
 aucune information personnelle (en-tête User-Agent générique).
 """
 
+import hashlib
 import json
 import os
 import re
@@ -39,9 +40,13 @@ def check(timeout: float = 8.0):
         str(x) for x in parse_version(data.get("name", "")))
     if not version or not is_newer(version):
         return None
-    url = next((a.get("browser_download_url") for a in data.get("assets", [])
-                if str(a.get("name", "")).lower().endswith(".exe")), None)
-    return {"version": version, "url": url, "notes": data.get("body", "")}
+    asset = next((a for a in data.get("assets", []) if a.get("name") == "USBShareRadmin.exe"), {})
+    url = asset.get("browser_download_url")
+    digest = asset.get("digest") or ""
+    if (url != "https://github.com/BSKP62/Biko/releases/download/usb-share-radmin-latest/USBShareRadmin.exe"
+            or not re.fullmatch(r"sha256:[0-9a-f]{64}", digest)):
+        url = None  # Une publication non vérifiable ne peut pas être installée automatiquement.
+    return {"version": version, "url": url, "digest": digest, "notes": data.get("body", "")}
 
 
 def can_self_update() -> bool:
@@ -57,35 +62,34 @@ def cleanup_old():
             pass
 
 
-def install(url: str, progress=None):
-    """Télécharge le nouveau .exe, remplace l'actuel et le relance. Windows (.exe) uniquement."""
+def install(url: str, digest: str, progress=None):
+    """Vérifier l’empreinte de la publication avant de remplacer le logiciel."""
     if not can_self_update():
         raise RuntimeError("Mise à jour automatique disponible seulement avec le .exe Windows.")
     exe = sys.executable
+    old = exe + ".old"
     fd, tmp = tempfile.mkstemp(suffix=".exe", dir=os.path.dirname(exe))
     os.close(fd)
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(req, timeout=60) as r, open(tmp, "wb") as f:
-        total = int(r.headers.get("Content-Length") or 0)
-        done = 0
-        while True:
-            chunk = r.read(256 * 1024)
-            if not chunk:
-                break
-            f.write(chunk)
-            done += len(chunk)
-            if progress and total:
-                progress(done * 100 // total)
-    with open(tmp, "rb") as f:
-        head = f.read(2)
-    if head != b"MZ" or os.path.getsize(tmp) < 1_000_000:
-        os.remove(tmp)
-        raise RuntimeError("Fichier téléchargé invalide.")
-    old = exe + ".old"
     try:
-        os.remove(old)
-    except OSError:
-        pass
-    os.replace(exe, old)          # Windows autorise à renommer un .exe en cours d'exécution
-    os.replace(tmp, exe)
-    subprocess.Popen([exe] + sys.argv[1:], close_fds=True)
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        with urllib.request.urlopen(req, timeout=60) as r, open(tmp, "wb") as f:
+            total = int(r.headers.get("Content-Length") or 0)
+            done, sha = 0, hashlib.sha256()
+            while chunk := r.read(256 * 1024):
+                f.write(chunk)
+                sha.update(chunk)
+                done += len(chunk)
+                if progress and total:
+                    progress(done * 100 // total)
+        if "sha256:" + sha.hexdigest() != digest or done < 1_000_000:
+            raise RuntimeError("Empreinte de la mise à jour non conforme. Version actuelle conservée.")
+        os.replace(exe, old)
+        try:
+            os.replace(tmp, exe)
+            subprocess.Popen([exe] + sys.argv[1:], close_fds=True)
+        except OSError:
+            os.replace(old, exe)
+            raise
+    finally:
+        if os.path.isfile(tmp):
+            os.remove(tmp)

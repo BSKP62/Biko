@@ -101,6 +101,7 @@ class V12Tests(unittest.TestCase):
         self.assertTrue(d.start())
         try:
             c = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            self.addCleanup(c.close)
             c.sendto(json.dumps({"magic": MAGIC, "t": "release_request", "name": "Client",
                                  "busid": "2-3", "device": "Valise"}).encode(), ("127.0.0.1", DISCOVERY_PORT))
             c.sendto(json.dumps({"magic": MAGIC, "t": "evil"}).encode(), ("127.0.0.1", DISCOVERY_PORT))

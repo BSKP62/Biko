@@ -1,6 +1,5 @@
 """Interface graphique de USB Share Radmin."""
 
-import os
 import sys
 import queue
 import threading
@@ -9,7 +8,7 @@ import tkinter as tk
 import webbrowser
 from tkinter import messagebox, simpledialog, ttk
 
-from . import APP_NAME, __version__, autostart, backend, devices, installer, netutil, report, updater
+from . import APP_NAME, __version__, autostart, backend, devices, firewall, guard, installer, netutil, report, updater
 from .backend import CommandError, USBIP_PORT
 from .config import Config
 from .discovery import DISCOVERY_PORT, PEER_TIMEOUT, Discovery
@@ -40,6 +39,21 @@ class App:
         self.imported = []
         self.current_host = None
         self._lock = threading.Lock()
+        self._server_actions = threading.Lock()
+        self._client_actions = threading.Lock()
+        self._diag_enabled = True   # Protection réactivée à chaque lancement
+        self._cable_baseline = None
+        self._cable_timeout = None
+        self._located_key = None
+        self._access_ready = not backend.IS_WINDOWS
+        self._access_busy = False
+        self._allowed = list(self.cfg["allowed_ips"])
+        self._remote_serial = 0
+        self._retry_remote_at = None
+        self._ports_serial = 0
+        self._port_error = False
+        self._checked_existing = False
+        self._attach_pending = set()
         self._reconnecting = set()
         self.quality = {}             # hôte -> netutil.Quality
         self.users = {}               # busid local -> IP du PC distant qui l'utilise
@@ -66,6 +80,8 @@ class App:
         self.discovery.announce_enabled = bool(self.cfg["announce"])
         self.discovery.start()
 
+        if backend.IS_WINDOWS and self.server.available():
+            self._configure_access(verify_only=True)
         self.root.after(100, self._process_queue)
         self.root.after(200, self._initial_load)
         self.root.after(3000, self._tick_peers)
@@ -168,6 +184,18 @@ class App:
                   text="usbipd-win n'est pas installé : il est nécessaire pour partager vos USB.").pack(side="left")
         self.install_ui = {"usbipd": (self.install_bar, btn, pb, self.lbl_share_hint, self.server)}
 
+        assist = ttk.Frame(t)
+        assist.pack(fill="x", pady=(0, 7))
+        self.var_diag = tk.BooleanVar(value=True)
+        self.diag_switch = ttk.Checkbutton(assist, text="Mode diagnostic USB",
+                                           variable=self.var_diag, command=self._toggle_diagnostic)
+        self.diag_switch.pack(side="left")
+        self.find_cable = ttk.Button(assist, text="Repérer le câble", command=self._locate_cable)
+        self.find_cable.pack(side="right")
+        self.lbl_cable = ttk.Label(assist, wraplength=480, justify="left", foreground="#15585b")
+        self.lbl_cable.pack(side="left", padx=12)
+        self._cable_hint()
+
         frame, self.tree_local = self._tree(
             t, [("busid", "BUSID"), ("type", "Type"), ("desc", "Périphérique"), ("vidpid", "VID:PID"),
                 ("state", "État"), ("user", "Utilisé par"), ("auto", "Auto")],
@@ -179,7 +207,7 @@ class App:
         frame.pack(fill="both", expand=True)
         self.tree_local.tag_configure("shared", foreground="#1b7f3b")
         self.tree_local.tag_configure("inuse", foreground="#1565c0")
-        self.tree_local.tag_configure("danger", foreground="#9e9e9e")
+        self.tree_local.tag_configure("protected", foreground="#80500c")
         self.tree_local.bind("<Double-1>", lambda e: self._toggle_share())
 
         ttk.Button(bar, text="Actualiser", command=self.refresh_local).pack(side="left")
@@ -343,7 +371,7 @@ class App:
         auto = ttk.Labelframe(left, text="Partage automatique au branchement", padding=8)
         auto.pack(fill="both", expand=True, pady=(8, 0))
         ttk.Label(auto, foreground="#555", wraplength=430, justify="left",
-                  text="Ces modèles sont partagés dès qu'ils sont branchés, sur n'importe quel port. "
+                  text="Les cartes réseau exigent un partage manuel. Arrêter un partage désactive la règle du modèle. "
                        "Ajout : clic droit sur un périphérique dans « Partager mes USB ».").pack(fill="x")
         self.lst_auto = tk.Listbox(auto, height=5)
         self.lst_auto.pack(fill="both", expand=True, pady=(6, 0))
@@ -369,13 +397,12 @@ class App:
         ttk.Button(brow, text="Retirer", command=self._remove_allowed).pack(side="left")
         ttk.Button(brow, text="Appliquer (pare-feu Windows)", command=self._firewall).pack(side="right")
         ttk.Label(acc, foreground="#555", wraplength=430, justify="left",
-                  text="Le contrôle se fait dans le pare-feu Windows : un PC non autorisé ne peut "
-                       "pas se connecter, même s'il est dans votre réseau Radmin.").pack(fill="x", pady=(6, 0))
+                  text="Cliquez sur « Appliquer » pour enregistrer les changements et vérifier les règles USB/IP de Windows.").pack(fill="x", pady=(6, 0))
         self._render_settings_lists()
 
     def _render_settings_lists(self):
         self.lst_allowed.delete(0, "end")
-        for ip in self.cfg["allowed_ips"]:
+        for ip in self._allowed:
             name = self.peers[ip].name if ip in self.peers else ""
             self.lst_allowed.insert("end", f"{ip}   {name}".rstrip())
         self.lst_auto.delete(0, "end")
@@ -510,7 +537,8 @@ class App:
                     self._on_app_message(*payload)
         except queue.Empty:
             pass
-        self.root.after(100, self._process_queue)
+        if not self._quitting:
+            self.root.after(100, self._process_queue)
 
     def notify(self, message: str):
         """Message dans le journal + notification Windows (si activée)."""
@@ -535,8 +563,7 @@ class App:
         self.radmin_ip = ip
         if ip:
             self.lbl_status.configure(text=f"Radmin VPN : {ip}   |   Nom : {self.cfg['name']}", style="Ok.TLabel")
-            hint = (f"Les membres de votre réseau Radmin VPN peuvent se connecter aux périphériques partagés "
-                    f"ci-dessous en utilisant l'adresse {ip}. Sélectionnez un périphérique puis « Partager ».")
+            hint = "Sélectionnez le câble de diagnostic et cliquez sur « Partager ». Gardez le Wi-Fi et le partage de connexion sur ce PC."
         else:
             self.lbl_status.configure(text=f"Radmin VPN non détecté   |   Nom : {self.cfg['name']}", style="Warn.TLabel")
             hint = ("Radmin VPN ne semble pas connecté (aucune adresse 26.x.x.x). Lancez Radmin VPN et "
@@ -608,22 +635,16 @@ class App:
             self._update_install_bar()
             self.notify(summary)
             self.hist(f"{label} installé", "", "", summary)
-            if then is not None:
-                if tool == "usbipd":
-                    self.bg(lambda: self.server.apply_access(DISCOVERY_PORT, self.cfg["access_mode"],
-                                                             list(self.cfg["allowed_ips"])),
-                            lambda _: self.log("Pare-feu configuré pour le partage."))
-                    self.refresh_local()
-                then(summary)
-                return
             if tool == "usbipd":
-                # Pare-feu : on applique le réglage d'accès actuel (réseau Radmin par défaut)
-                self.bg(lambda: self.server.apply_access(DISCOVERY_PORT, self.cfg["access_mode"],
-                                                         list(self.cfg["allowed_ips"])),
-                        lambda _: self.log("Pare-feu configuré pour le partage."))
                 self.refresh_local()
-                messagebox.showinfo(APP_NAME, summary + "\n\nSélectionnez maintenant le câble "
-                                                        "et cliquez sur « Partager ».")
+                def configured(ok):
+                    if then is not None:
+                        then(summary if ok else summary + " Pare-feu à vérifier dans Paramètres.")
+                    elif ok:
+                        messagebox.showinfo(APP_NAME, summary + "\n\nChoisissez le câble puis cliquez sur « Partager ».")
+                self._configure_access(after=configured)
+            elif then is not None:
+                then(summary)
             else:
                 self.refresh_imported()
                 self._offer_reboot(summary + "\n\nAprès le redémarrage, relancez USB Share Radmin "
@@ -667,6 +688,8 @@ class App:
                 self.discovery.broadcast_announce()
 
     def _initial_load(self):
+        if self.cfg.skipped_reconnects:
+            self.log("Anciennes reconnexions sans modèle USB ignorées. Connectez chaque appareil une fois à la main.")
         self.log(f"{APP_NAME} {__version__} démarré.")
         if self.cfg["check_updates"]:
             self.root.after(4000, self._check_updates)
@@ -764,11 +787,11 @@ class App:
 
     def _add_allowed(self, ip=None):
         ip = (ip or self.var_allow_ip.get()).strip()
-        if not netutil.valid_host(ip):
+        if not netutil.is_radmin_ip(ip):
             messagebox.showwarning(APP_NAME, "Entrez une adresse IP Radmin valide (ex. 26.12.34.56).")
             return
-        if ip not in self.cfg["allowed_ips"]:
-            self.cfg["allowed_ips"] = self.cfg["allowed_ips"] + [ip]
+        if ip not in self._allowed:
+            self._allowed.append(ip)
         self.var_allow_ip.set("")
         self._render_settings_lists()
 
@@ -785,7 +808,7 @@ class App:
         sel = self.lst_allowed.curselection()
         if sel:
             ip = self.lst_allowed.get(sel[0]).split()[0]
-            self.cfg["allowed_ips"] = [x for x in self.cfg["allowed_ips"] if x != ip]
+            self._allowed = [x for x in self._allowed if x != ip]
             self._render_settings_lists()
 
     def _remove_auto_rule(self):
@@ -814,6 +837,97 @@ class App:
                      "alias": self.cfg.alias(d.vidpid, d.busid), "user": self.users.get(d.busid, "")}
                     for d in self.local_devices if d.shared]
 
+    def _cable_hint(self, text=""):
+        if not text:
+            text = ("Nouveaux partages bloqués pour les cartes réseau et téléphones détectés."
+                    if self._diag_enabled else "Mode général. Vérifiez le câble avant de partager.")
+        self.lbl_cable.configure(text=text)
+
+    def _toggle_diagnostic(self):
+        if not self._server_actions.acquire(blocking=False):
+            self.var_diag.set(self._diag_enabled)
+            messagebox.showinfo(APP_NAME, "Une opération est en cours. Réessayez dans un instant.")
+            return
+        try:
+            self._diag_enabled = bool(self.var_diag.get())
+        finally:
+            self._server_actions.release()
+        self._finish_search()
+        self.log("Mode diagnostic USB " + ("activé." if self._diag_enabled else "désactivé pour cette session."))
+        self.refresh_local()
+
+    def _finish_search(self, text=""):
+        if self._cable_timeout is not None:
+            self.root.after_cancel(self._cable_timeout)
+            self._cable_timeout = None
+        self._cable_baseline = None
+        self._located_key = None
+        self.find_cable.configure(text="Repérer le câble")
+        self._cable_hint(text)
+
+    def _locate_cable(self):
+        if self._cable_baseline is not None:
+            self._finish_search()
+            return
+        if not self.server.available():
+            messagebox.showinfo(APP_NAME, "Installez d’abord l’outil de partage USB.")
+            return
+        if not messagebox.askokcancel(APP_NAME,
+                "À utiliser avant de brancher le câble de diagnostic.\n\n"
+                "Ne débranchez aucun câble en cours d’utilisation. Si le câble est déjà branché, "
+                "sélectionnez-le directement dans la liste.\n\n"
+                "Cliquez sur OK et attendez le message vous invitant à brancher le câble."):
+            return
+        self._located_key = None
+        self.find_cable.state(["disabled"])
+        self._cable_hint("Lecture des ports en cours…")
+        def read():
+            try:
+                return self.server.list_devices()
+            except Exception as exc:
+                return exc
+        def ready(result):
+            self.find_cable.state(["!disabled"])
+            if isinstance(result, Exception):
+                self._finish_search("Lecture impossible. Cliquez sur « Actualiser ».")
+                self.log(f"Repérage impossible. {result}")
+                return
+            self._cable_baseline = {(d.busid, d.vidpid) for d in result}
+            self.tree_local.selection_remove(*self.tree_local.selection())
+            self.find_cable.configure(text="Annuler")
+            self._cable_hint("Branchez seulement le câble de diagnostic maintenant. Recherche pendant 60 s.")
+            self._cable_timeout = self.root.after(60000, lambda: self._finish_search(
+                "Aucun câble repéré. Vérifiez le pilote et le branchement."))
+            self.refresh_local()
+        self.bg(read, ready)
+
+    def _choose_local(self, rows, selected):
+        if self._cable_baseline is not None:
+            new = [d for d in rows if (d.busid, d.vidpid) not in self._cable_baseline]
+            if not new:
+                return None
+            if len(new) > 1:
+                self._finish_search("Plusieurs appareils détectés. Sélectionnez votre câble à la main.")
+                return None
+            device = new[0]
+            if devices.protected_hint(device):
+                self._finish_search("Téléphone ou carte réseau détecté. Aucun câble sélectionné.")
+                return None
+            info = ("Déjà partagé. Vérifiez le partage existant." if device.shared
+                    else "Vérifiez la ligne puis cliquez sur « Partager ».")
+            self._finish_search(f"Nouvel appareil sur le port {device.busid}. {info}")
+            self._located_key = (device.busid, device.vidpid, device.description)
+            return device
+        if self._located_key is not None and (not selected or
+                (selected.busid, selected.vidpid, selected.description) != self._located_key or
+                not any((d.busid, d.vidpid, d.description) == self._located_key and not d.shared for d in rows)):
+            self._located_key = None
+            self._cable_hint()
+        if selected:
+            return next((d for d in rows if d.busid == selected.busid and d.vidpid == selected.vidpid
+                         and d.description == selected.description), None)
+        return devices.diagnostic_candidate(rows)
+
     def refresh_local(self):
         """Demande une mise à jour immédiate (faite par le fil de surveillance serveur)."""
         if not self.server.available():
@@ -823,22 +937,39 @@ class App:
 
     def _server_loop(self):
         """Surveille les USB locaux : partage automatique et « qui utilise quoi »."""
+        # Une ancienne règle ne doit pas déclencher de partage pendant le repérage.
+        # Conserver la suspension après la sélection, jusqu'au retrait ou à la suppression de la règle.
+        held = set()
         while not self._quitting:
             if self.server.available():
                 try:
                     devs = self.server.list_devices()
-                    present = {d.busid for d in devs}
+                    present = {(d.busid, d.vidpid) for d in devs}
                     self._auto_failed &= present
+                    auto = {key for key in present if key[1] in self.cfg["auto_share"]}
+                    held &= auto
+                    baseline = self._cable_baseline
+                    if baseline is not None:
+                        held.update(auto - baseline)
                     for d in devs:
-                        if (not d.shared and d.vidpid in self.cfg["auto_share"]
-                                and d.busid not in self._auto_failed):
-                            try:
-                                self.server.share(d.busid)
+                        key = (d.busid, d.vidpid)
+                        if (d.shared or not self._access_ready or d.vidpid not in self.cfg["auto_share"]
+                                or key in held or key in self._auto_failed or self._quitting):
+                            continue
+                        try:
+                            with self._server_actions:
+                                if not self._access_ready or d.vidpid not in self.cfg["auto_share"]:
+                                    continue
+                                if devices.protected_hint(d):
+                                    raise CommandError("Téléphone ou carte réseau exclu du partage automatique.")
+                                result = guard.bind(self.server, d, diagnostic=True)
+                                if isinstance(result, guard.Check):
+                                    raise CommandError("Carte réseau détectée par Windows. Partage manuel uniquement.")
                                 d.state = "Shared"
-                                self.ui_queue.put(("notify", f"Partage automatique : {d.description} ({d.busid})"))
-                            except CommandError as e:
-                                self._auto_failed.add(d.busid)
-                                self.ui_queue.put(("log", f"Partage automatique de {d.busid} impossible : {e}"))
+                            self.ui_queue.put(("notify", f"Partage automatique : {d.description} ({d.busid})"))
+                        except CommandError as e:
+                            self._auto_failed.add(key)
+                            self.ui_queue.put(("log", f"Partage automatique de {d.busid} impossible : {e}"))
                     users = self.server.users()
                     self.ui_queue.put(("local", (devs, users)))
                 except CommandError as e:
@@ -848,10 +979,19 @@ class App:
 
     def _render_local(self, devs, users):
         old_users = self.users
+        old_id = self._selected(self.tree_local)
+        previous = next((d for d in self.local_devices if d.busid == old_id), None)
         with self._lock:
             self.local_devices = devs
             self.users = users
         names = {d.busid: self._display_name(d) for d in devs}
+        if not self._checked_existing:
+            self._checked_existing = True
+            existing = [d.busid for d in devs if d.shared and devices.protected_hint(d)]
+            if existing:
+                messagebox.showwarning(APP_NAME, "Téléphone ou carte réseau déjà partagé sur " + ", ".join(existing) +
+                                       ". Windows peut conserver un ancien partage après redémarrage. "
+                                       "Arrêtez ce partage si cet appareil fournit Internet ou Radmin.")
         for busid, ip in users.items():
             if old_users.get(busid) != ip:
                 self.notify(f"{names.get(busid, busid)} est maintenant utilisé par {self._peer_name(ip)}")
@@ -861,9 +1001,9 @@ class App:
                 self.notify(f"{names.get(busid, busid)} n'est plus utilisé par {self._peer_name(ip)}")
                 self.hist("Libéré", names.get(busid, busid), self._peer_name(ip))
 
-        sel = self._selected(self.tree_local)
+        selected = self._choose_local(devs, previous)
         self.tree_local.delete(*self.tree_local.get_children())
-        rank = {devices.DIAG.key: 0, devices.SERIAL.key: 1, devices.NETWORK.key: 2}
+        rank = {devices.DIAG.key: 0, devices.SERIAL.key: 1, devices.NETWORK.key: 8, devices.PHONE.key: 8}
         for d in sorted(devs, key=lambda d: rank.get(devices.classify(d.vidpid, d.description).key, 5)):
             low = d.state.lower()
             if low.startswith("attached") or d.busid in users:
@@ -877,17 +1017,19 @@ class App:
             dtype = devices.classify(d.vidpid, d.description)
             tags = (("inuse",) if d.busid in users else ("shared",) if d.shared
                     else ())
+            if self._diag_enabled and devices.protected_hint(d):
+                if not d.shared and d.busid not in users:
+                    state, tags = "Protégé", ("protected",)
+                elif d.busid not in users:
+                    state = "Déjà partagé"
             self.tree_local.insert("", "end", iid=d.busid, tags=tags, values=(
                 d.busid, dtype.label, names[d.busid], d.vidpid, state,
                 self._peer_name(users.get(d.busid, "")),
                 "oui" if d.vidpid in self.cfg["auto_share"] else ""))
-        if sel and self.tree_local.exists(sel):
-            self.tree_local.selection_set(sel)
-        elif not sel:   # on présélectionne le câble de diagnostic s'il y en a un
-            first = next((d.busid for d in devs if devices.classify(d.vidpid, d.description)
-                          in (devices.DIAG, devices.SERIAL, devices.NETWORK)), None)
-            if first:
-                self.tree_local.selection_set(first)
+        if selected:
+            self.tree_local.selection_set(selected.busid)
+            if previous is None:
+                self.tree_local.see(selected.busid)
         in_use = len(users)
         self.tray.set_tooltip(f"{APP_NAME} - {sum(d.shared for d in devs)} partagé(s), {in_use} utilisé(s) "
                               f"à distance, {len(self.imported)} connecté(s) ici")
@@ -918,7 +1060,11 @@ class App:
         dev = self._selected_local()
         if not dev:
             return
+        if dev.vidpid not in self.cfg["auto_share"] and devices.protected_hint(dev):
+            messagebox.showwarning(APP_NAME, "Le partage automatique est désactivé pour les téléphones et cartes réseau.")
+            return
         on = self.cfg.toggle_auto_share(dev.vidpid)
+        self._auto_failed.discard((dev.busid, dev.vidpid))
         self.log(f"Partage automatique de « {self._display_name(dev)} » ({dev.vidpid}) "
                  + ("activé : il sera partagé dès son branchement." if on else "désactivé."))
         self.refresh_local()
@@ -940,36 +1086,51 @@ class App:
                 "Déconnexion du PC distant")
 
     def _share(self, share: bool, force: bool = False):
-        busid = self._selected(self.tree_local)
-        if not busid:
-            messagebox.showinfo(APP_NAME, "Sélectionnez d'abord un périphérique.")
+        dev = self._selected_local()
+        if not dev:
             return
-        if share:
-            func = lambda: self.server.share(busid, force)  # noqa: E731
-            what = f"Partage de {busid}"
-        else:
-            func = lambda: self.server.unshare(busid)  # noqa: E731
-            what = f"Arrêt du partage de {busid}"
+        busid, name = dev.busid, self._display_name(dev)
+        if share and self._diag_enabled and devices.protected_hint(dev):
+            messagebox.showwarning(APP_NAME, "Téléphone ou carte réseau protégé par le mode diagnostic USB. "
+                                   "Sélectionnez uniquement votre câble de diagnostic.")
+            return
+        if share and not self._access_ready:
+            msg = ("Vérification du pare-feu en cours. Réessayez dans un instant." if self._access_busy
+                   else "Vérifiez les paramètres d’accès puis cliquez sur « Appliquer le pare-feu ».")
+            messagebox.showwarning(APP_NAME, msg)
+            return
+        if not share and dev.vidpid in self.cfg["auto_share"]:
+            try:
+                self.cfg["auto_share"] = [v for v in self.cfg["auto_share"] if v != dev.vidpid]
+            except OSError as exc:
+                self.cfg.data["auto_share"] = [v for v in self.cfg["auto_share"] if v != dev.vidpid]
+                messagebox.showwarning(APP_NAME, f"Arrêt automatique non enregistré. Vérifiez la règle avant "
+                                       f"de relancer le logiciel.\n{exc}")
+            self.log(f"Partage automatique désactivé pour le modèle {dev.vidpid}.")
+        what = ("Partage de " if share else "Arrêt du partage de ") + busid
 
-        dev = next((d for d in self.local_devices if d.busid == busid), None)
-        name = self._display_name(dev) if dev else busid
-        if (share and dev and devices.classify(dev.vidpid, dev.description) is devices.NETWORK
-                and dev.vidpid not in self.cfg["network_ok"]):
-            if not messagebox.askyesno(
-                    APP_NAME, f"« {name} » est une carte réseau USB.\n\n"
-                              "• Si c'est l'adaptateur relié à la VOITURE (câble ENET / DoIP) : "
-                              "répondez OUI.\n\n"
-                              "• Si c'est elle qui donne Internet à ce PC : répondez NON, sinon ce PC "
-                              "perdra Internet et Radmin VPN.\n\n"
-                              "C'est l'adaptateur relié à la voiture ?", icon="question"):
-                return
-            self.cfg["network_ok"] = list(self.cfg["network_ok"]) + [dev.vidpid]   # ne plus redemander
+        def work(consent=None):
+            with self._server_actions:
+                if not share:
+                    return self.server.unshare(busid)
+                if self._quitting or not self._access_ready:
+                    raise CommandError("Partage annulé. Vérifiez le pare-feu.")
+                return guard.bind(self.server, dev, force, consent, diagnostic=self._diag_enabled)
 
         def done(out):
+            if isinstance(out, guard.Check):
+                if messagebox.askyesno(APP_NAME,
+                        f"« {name} » sur le port {busid} est une carte réseau USB.\n\n"
+                        "Confirmez uniquement si elle est reliée au véhicule (ENET / DoIP). "
+                        "Si elle assure Internet ou Radmin, le partage peut couper la connexion.\n\n"
+                        "Partager cette carte dédiée au véhicule ?", icon="warning", default="no"):
+                    self.bg(lambda: work(out), done, what)
+                return
             self.log(f"{what} : OK" + (f"\n{out}" if out else ""))
             self.hist("Partage activé" if share else "Partage arrêté", name, "", "forcé" if force else "")
             self.refresh_local()
-        self.bg(func, done, what)
+
+        self.bg(work, done, what)
 
     def _toggle_share(self):
         busid = self._selected(self.tree_local)
@@ -985,22 +1146,57 @@ class App:
         self.log("Annonce sur le réseau Radmin " + ("activée." if on else "désactivée."))
 
     def _firewall(self):
-        mode = self.var_access.get()
-        allowed = list(self.cfg["allowed_ips"])
-        if mode == "list" and not allowed:
-            messagebox.showwarning(APP_NAME, "Ajoutez au moins un PC autorisé (onglet Paramètres).")
-            return
-        self.cfg["access_mode"] = mode
+        self._configure_access(manual=True)
 
-        def done(out):
-            if mode == "list":
-                msg = "Accès limité aux PC autorisés : " + ", ".join(allowed)
+    def _configure_access(self, manual=False, verify_only=False, after=None):
+        if self._access_busy:
+            if manual:
+                messagebox.showinfo(APP_NAME, "Vérification du pare-feu en cours. Réessayez dans un instant.")
+            if after:
+                after(False)
+            return
+        mode = self.var_access.get() if manual else self.cfg["access_mode"]
+        allowed = list(self._allowed if manual else self.cfg["allowed_ips"])
+        self._access_busy = True
+        self._access_ready = False
+
+        def work():
+            try:
+                with self._server_actions:
+                    if verify_only:
+                        firewall.verify(DISCOVERY_PORT, firewall.addresses(mode, allowed))
+                    else:
+                        self.server.apply_access(DISCOVERY_PORT, mode, allowed)
+                return ""
+            except Exception as exc:
+                return str(exc) or "Échec de la vérification."
+
+        def done(err):
+            self._access_busy = False
+            if not err and manual:
+                old = self.cfg["access_mode"], self.cfg["allowed_ips"]
+                self.cfg.data.update(access_mode=mode, allowed_ips=allowed)
+                try:
+                    self.cfg.save()
+                except OSError as exc:
+                    self.cfg.data.update(access_mode=old[0], allowed_ips=old[1])
+                    err = f"Règles modifiées, mais préférences non enregistrées. {exc}"
+            if err:
+                msg = ("Accès USB non confirmé. Les nouveaux partages sont suspendus. "
+                       "Vérifiez les partages existants et cliquez sur « Appliquer le pare-feu ».\n\n" + err)
+                self.log(msg)
+                messagebox.showwarning(APP_NAME, msg)
             else:
-                msg = "Accès ouvert à tout le réseau Radmin VPN (26.0.0.0/8)."
-            self.log("Pare-feu appliqué. " + msg)
-            messagebox.showinfo(APP_NAME, "Pare-feu appliqué.\n\n" + msg)
-        self.bg(lambda: self.server.apply_access(DISCOVERY_PORT, mode, allowed), done,
-                "Configuration du pare-feu")
+                self._access_ready = True
+                self.refresh_local()
+                scope = ", ".join(allowed) if mode == "list" else "réseau Radmin (26.0.0.0/8)"
+                self.log("Règles USB/IP vérifiées pour " + scope + ".")
+                if manual:
+                    messagebox.showinfo(APP_NAME, "Pare-feu appliqué. Règles vérifiées pour " + scope + ".")
+            if after:
+                after(not err)
+
+        self.bg(work, done, "Vérification du pare-feu")
 
     # ================================================================== #
     #  Utilisation (client)
@@ -1028,7 +1224,7 @@ class App:
         return hosts[:8]
 
     def _quality_loop(self):
-        while True:
+        while not self._quitting:
             for host in self._quality_hosts():
                 q = netutil.measure_quality(host, USBIP_PORT)
                 self.ui_queue.put(("quality", (host, q)))
@@ -1077,35 +1273,54 @@ class App:
         self.lbl_quality_detail.configure(text=q.detail)
         self.lbl_quality_advice.configure(text=q.advice)
 
+    def _forget_peer_state(self, ip):
+        self.peers.pop(ip, None)
+        self.quality.pop(ip, None)
+        if self.current_host == ip:
+            self._remote_serial += 1
+            self.current_host = None
+            self.remote_devices = []
+            self.tree_remote.delete(*self.tree_remote.get_children())
+            self._show_quality(None)
+            self.lbl_quality.configure(text="Sélectionnez un PC")
+            self.tree_peers.selection_remove(ip)
+        if ip in self.cfg["favorites"]:
+            self._put_peer_row(ip, ip, "?", "manuel")
+        elif self.tree_peers.exists(ip):
+            self.tree_peers.delete(ip)
+
     def _on_peer(self, peer):
-        known = peer.ip in self.peers
+        previous = self.peers.get(peer.ip)
+        if not peer.sharing:
+            self._forget_peer_state(peer.ip)
+            return
         self.peers[peer.ip] = peer
         source = "manuel" if peer.ip in self.cfg["favorites"] else "auto"
-        if not peer.sharing and source == "auto":
-            if self.tree_peers.exists(peer.ip):
-                self.tree_peers.delete(peer.ip)
-            return
         self._put_peer_row(peer.ip, peer.name, len(peer.devices), source)
-        if not known:
+        if previous is None:
             self.log(f"PC trouvé : {peer.name} ({peer.ip}) - {len(peer.devices)} USB partagé(s)")
         if self.current_host == peer.ip:
-            if not self.remote_devices and peer.devices and self.client.available():
+            def topology(p):
+                return sorted((d["busid"], d.get("vidpid", ""), d.get("desc", "")) for d in p.devices)
+            retry = self._retry_remote_at is not None and time.monotonic() >= self._retry_remote_at
+            if previous is None or topology(peer) != topology(previous) or retry:
                 self.refresh_remote()
             else:
-                for iid in self.tree_remote.get_children():
-                    known = next((d for d in self.remote_devices if d.busid == iid), None)
-                    self.tree_remote.item(iid, values=self._remote_values(
-                        peer.ip, iid, known.vidpid if known else "", known.description if known else ""))
+                for d in self.remote_devices:
+                    self.tree_remote.item(d.busid, values=self._remote_values(
+                        peer.ip, d.busid, d.vidpid, d.description))
 
     def _tick_peers(self):
         now = time.time()
         for ip, peer in list(self.peers.items()):
-            if now - peer.last_seen > PEER_TIMEOUT and ip not in self.cfg["favorites"]:
-                del self.peers[ip]
-                if self.tree_peers.exists(ip):
-                    self.tree_peers.delete(ip)
+            if now - peer.last_seen > PEER_TIMEOUT:
+                self._forget_peer_state(ip)
         for host in self.cfg["favorites"]:
             self.discovery.query(host)
+        if self.radmin_ip != netutil.get_radmin_ip():
+            self._update_header()
+            self._update_diag()
+            self.discovery.query_all()
         self.refresh_imported(quiet=True)
         self.root.after(5000, self._tick_peers)
 
@@ -1126,8 +1341,7 @@ class App:
         if not ip:
             return
         self.cfg.remove_favorite(ip)
-        self.peers.pop(ip, None)
-        self.tree_peers.delete(ip)
+        self._forget_peer_state(ip)
 
     def _search(self):
         self.discovery.query_all()
@@ -1152,7 +1366,7 @@ class App:
                        "- les deux PC sont dans le même réseau Radmin VPN ;\n"
                        "- usbipd-win est installé sur l'autre PC ;\n"
                        "- le pare-feu de l'autre PC autorise le port 3240 "
-                       "(bouton « Ouvrir le pare-feu » sur l'autre PC).")
+                       "(bouton « Appliquer le pare-feu » sur l'autre PC).")
             self.log(msg.splitlines()[0])
             (messagebox.showinfo if ok else messagebox.showwarning)(APP_NAME, msg)
         self.bg(lambda: netutil.measure_quality(host, USBIP_PORT, attempts=10), done, f"Test de {host}")
@@ -1170,40 +1384,43 @@ class App:
         host = self.current_host
         if not host:
             return
-        if not self.client.available():
-            # sans client on affiche au moins ce que l'annonce indique
+        self._remote_serial += 1
+        serial = self._remote_serial
+        self._retry_remote_at = None
+        selected = self._selected(self.tree_remote)
+        self.remote_devices = []
+        self.tree_remote.delete(*self.tree_remote.get_children())
+
+        def done(devs):
+            if serial != self._remote_serial or host != self.current_host:
+                return
+            if isinstance(devs, CommandError):
+                self._retry_remote_at = time.monotonic() + 5
+                self.log(f"Liste de {host} impossible : {devs}")
+                return
             peer = self.peers.get(host)
-            self.tree_remote.delete(*self.tree_remote.get_children())
-            for d in (peer.devices if peer else []):
-                self.tree_remote.insert("", "end", iid=d["busid"], values=self._remote_values(
-                    host, d["busid"], d.get("vidpid", ""), d.get("desc", "")))
+            if devs is None:  # En l’absence de client, afficher uniquement les annonces.
+                devs = [backend.RemoteDevice(d["busid"], d.get("desc", ""), d.get("vidpid", ""))
+                        for d in (peer.devices if peer else [])]
+            self.remote_devices = list({d.busid: d for d in devs}.values())
+            for d in self.remote_devices:
+                self.tree_remote.insert("", "end", iid=d.busid, values=self._remote_values(
+                    host, d.busid, d.vidpid, d.description))
+            if selected and self.tree_remote.exists(selected):
+                self.tree_remote.selection_set(selected)
+            self.statusbar.configure(text=f"{host} : {len(self.remote_devices)} périphérique(s) partagé(s).")
+
+        if not self.client.available():
+            done(None)
             self.log("usbip-win2 n'est pas installé : impossible de se connecter (voir Diagnostic).")
             return
 
-        def done(devs):
-            if host != self.current_host:
-                return
-            peer = self.peers.get(host)
-            if not devs and peer and peer.devices:
-                # secours : l'annonce du PC distant indique des USB partagés
-                devs = [backend.RemoteDevice(d["busid"], d.get("desc", ""), d.get("vidpid", ""))
-                        for d in peer.devices if d.get("busid")]
-            self.remote_devices = devs
-            self.tree_remote.delete(*self.tree_remote.get_children())
-            for d in devs:
-                self.tree_remote.insert("", "end", iid=d.busid, values=self._remote_values(
-                    host, d.busid, d.vidpid, d.description))
-            self.statusbar.configure(text=f"{host} : {len(devs)} périphérique(s) partagé(s).")
-            if not devs:
-                self.log(f"{host} ne partage aucun périphérique pour le moment.")
-
-        def fail_quiet():
+        def get():
             try:
                 return self.client.list_remote(host)
             except CommandError as e:
-                self.ui_queue.put(("log", f"Liste de {host} impossible : {e}"))
-                return []
-        self.bg(fail_quiet, done, f"Interrogation de {host}")
+                return e
+        self.bg(get, done, f"Interrogation de {host}")
 
     def _remote_info(self, host, busid) -> dict:
         peer = self.peers.get(host)
@@ -1227,6 +1444,14 @@ class App:
             state = "Occupé : " + (self.peers[user].name if user in self.peers else user)
         return (busid, devices.classify(vidpid, desc or info.get("desc", "")).label, name, state)
 
+    def _selected_model(self, busid):
+        return next((d.vidpid for d in self.remote_devices if d.busid == busid), "")
+
+    def _check_remote_model(self, host, busid, expected):
+        matches = [d.vidpid for d in self.client.list_remote(host) if d.busid == busid]
+        if not expected or matches != [expected]:
+            raise CommandError("Périphérique absent ou modèle USB différent. Actualisez la liste.")
+
     def _attach(self):
         host = self.current_host
         busid = self._selected(self.tree_remote)
@@ -1236,6 +1461,7 @@ class App:
         desc = self.tree_remote.item(busid, "values")[2]
         state = self.tree_remote.item(busid, "values")[3]
         auto = bool(self.var_auto.get())
+        model = self._selected_model(busid)
         if state.startswith("Occupé") and not messagebox.askyesno(
                 APP_NAME, f"« {desc} » semble déjà utilisé ({state[9:]}).\nEssayer quand même ?"):
             return
@@ -1252,16 +1478,37 @@ class App:
                 messagebox.showinfo(APP_NAME, f"« {desc} » est maintenant branché virtuellement sur CE PC.\n\n"
                                     "Lancez votre logiciel de diagnostic comme si le câble était ici.\n\n"
                                     "S'il ne le voit pas : installez sur CE PC le pilote / logiciel du "
-                                    "fabricant du câble (pilote J2534), puis débranchez et reconnectez.\n\n"
-                                    "Câble ENET / DoIP : une nouvelle carte réseau apparaît sur CE PC ; "
-                                    "votre logiciel de diagnostic l'utilise directement.")
+                                    "fabricant du câble. Fermez la session de diagnostic avant de déconnecter l’appareil.")
             self.hist("Connecté ici", desc, self._peer_name(host))
             if out:
                 self.log(out)
-            if auto:
-                self.cfg.remember(host, busid, desc)
+            if auto and model:
+                self.cfg.remember(host, busid, desc, model)
+            else:
+                self.cfg.forget(host, busid)
+                if auto:
+                    self.log("Modèle USB inconnu. Reconnexion automatique désactivée.")
             self.refresh_imported()
-        self.bg(lambda: self.client.attach(host, busid), done, f"Connexion à {desc}")
+        key = (host, busid)
+        if key in self._attach_pending or key in self._reconnecting:
+            return
+        self._attach_pending.add(key)
+
+        def attach():
+            try:
+                with self._client_actions:
+                    if host != self.current_host or not any(d.busid == busid for d in self.remote_devices):
+                        raise CommandError("La liste des appareils a changé. Sélectionnez à nouveau le périphérique.")
+                    if any((i.host, i.busid) == key for i in self.client.imported()):
+                        raise CommandError("Ce périphérique est déjà connecté à ce PC.")
+                    if model:
+                        self._check_remote_model(host, busid, model)
+                    if self._quitting or self.current_host != host or self._selected_model(busid) != model:
+                        raise CommandError("La sélection a changé. Connexion annulée.")
+                    return self.client.attach(*key)
+            finally:
+                self._attach_pending.discard(key)
+        self.bg(attach, done, f"Connexion à {desc}")
 
     def _auto_keys(self):
         return {(e["host"], e["busid"]) for e in self.cfg["auto_reconnect"]}
@@ -1270,7 +1517,18 @@ class App:
         if not self.client.available():
             return
 
+        self._ports_serial += 1
+        serial = self._ports_serial
+
         def done(items):
+            if serial != self._ports_serial:
+                return
+            if isinstance(items, CommandError):
+                if not quiet or not self._port_error:
+                    self.log(f"Lecture des ports impossible, dernière liste conservée. {items}")
+                self._port_error = True
+                return
+            self._port_error = False
             self.imported = items
             sel = self._selected(self.tree_imported)
             self.tree_imported.delete(*self.tree_imported.get_children())
@@ -1290,9 +1548,7 @@ class App:
             try:
                 return self.client.imported()
             except CommandError as e:
-                if not quiet:
-                    self.ui_queue.put(("log", f"Lecture des ports : {e}"))
-                return self.imported
+                return e
         self.bg(get, done)
 
     def _detach(self):
@@ -1309,7 +1565,13 @@ class App:
             self.hist("Déconnecté", item.description if item else f"port {port}",
                       self._peer_name(item.host) if item else "")
             self.refresh_imported()
-        self.bg(lambda: self.client.detach(port), done, f"Déconnexion du port {port}")
+        def detach():
+            with self._client_actions:
+                if not item or not any((d.port, d.host, d.busid) == (port, item.host, item.busid)
+                                       for d in self.client.imported()):
+                    raise CommandError("Le port a changé. Actualisez la liste et réessayez.")
+                return self.client.detach(port)
+        self.bg(detach, done, f"Déconnexion du port {port}")
 
     # -- demande de libération / file d'attente -------------------------- #
     def _selected_remote(self):
@@ -1325,7 +1587,11 @@ class App:
         if not sel:
             return
         host, busid, desc = sel
-        self.cfg.remember(host, busid, desc)
+        model = self._selected_model(busid)
+        if not model:
+            messagebox.showwarning(APP_NAME, "Modèle USB inconnu. Utilisez la connexion manuelle.")
+            return
+        self.cfg.remember(host, busid, desc, model)
         if not quiet:
             self.log(f"En attente : « {desc} » sera connecté dès qu'il sera libre.")
             self.hist("Mis en attente", desc, self._peer_name(host))
@@ -1336,6 +1602,9 @@ class App:
         if not sel:
             return
         host, busid, desc = sel
+        if not self._selected_model(busid):
+            messagebox.showwarning(APP_NAME, "Modèle USB inconnu. Actualisez la liste avant de demander la libération.")
+            return
         self.discovery.send_message(host, "release_request", busid=busid, device=desc)
         self._wait_free(quiet=True)
         self.log(f"Demande de libération de « {desc} » envoyée à {self._peer_name(host)}. "
@@ -1452,7 +1721,7 @@ class App:
                                                  f"(vous avez {__version__}).\n\nL'installer maintenant ?"):
                 return
             if updater.can_self_update() and info.get("url"):
-                self.bg(lambda: updater.install(info["url"]),
+                self.bg(lambda: updater.install(info["url"], info["digest"]),
                         lambda _: (self.hist("Mise à jour installée", "", "", info["version"]), self._quit()),
                         "Téléchargement de la mise à jour")
             else:
@@ -1495,7 +1764,7 @@ class App:
 
     def _reconnect_loop(self):
         """Reconnecte automatiquement les USB mémorisés si la liaison Radmin a sauté."""
-        while True:
+        while not self._quitting:
             time.sleep(RECONNECT_INTERVAL)
             entries = list(self.cfg["auto_reconnect"])
             if not entries or not self.client.available():
@@ -1506,13 +1775,23 @@ class App:
                 continue
             for e in entries:
                 key = (e["host"], e["busid"])
+                if not e.get("vidpid"):
+                    continue
                 if key in current or key in self._reconnecting:
                     continue
                 if not netutil.tcp_check(e["host"], USBIP_PORT, timeout=2):
                     continue
                 self._reconnecting.add(key)
                 try:
-                    self.client.attach(*key)
+                    self._check_remote_model(*key, e["vidpid"])
+                    with self._client_actions:
+                        if self._quitting or key not in self._auto_keys() or key in self._attach_pending:
+                            continue
+                        if key in {(i.host, i.busid) for i in self.client.imported()}:
+                            continue
+                        if self._quitting or not any(item is e for item in self.cfg["auto_reconnect"]):
+                            continue
+                        self.client.attach(*key)
                     self.ui_queue.put(("notify", f"Connecté automatiquement : {e.get('desc', '')} ({key[0]})"))
                     self.ui_queue.put(("call", lambda e=e, key=key: self.hist(
                         "Connecté automatiquement", e.get("desc", ""), self._peer_name(key[0]))))

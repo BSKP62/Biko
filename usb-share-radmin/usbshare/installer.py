@@ -8,7 +8,7 @@ S'ils sont absents (version de développement), la dernière version officielle 
 téléchargée depuis GitHub. Dans tous les cas, la signature numérique Windows est
 vérifiée avant l'installation silencieuse. Aucune information personnelle n'est envoyée.
 
-Licences : usbipd-win et usbip-win2 sont des logiciels libres (GPL-3.0), redistribués
+Licences : usbipd-win (GPL-3.0) et usbip-win2 (BSD-2-Clause) sont redistribués
 sans modification. Sources : https://github.com/dorssel/usbipd-win
 et https://github.com/vadimgrn/usbip-win2
 """

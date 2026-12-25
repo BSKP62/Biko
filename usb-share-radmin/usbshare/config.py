@@ -33,7 +33,6 @@ DEFAULTS = {
     "minimize_to_tray": True,
     "notifications": True,
     "check_updates": True,
-    "network_ok": [],         # "vid:pid" de cartes réseau USB confirmées (câble DoIP / ENET)
 }
 
 
@@ -48,6 +47,20 @@ class Config:
                 self.data.update({k: v for k, v in loaded.items() if k in DEFAULTS})
         except (OSError, ValueError):
             pass
+        # Une autorisation donnée à un modèle ne vaut pas pour tous ses exemplaires.
+        from .devices import NETWORK_IDS
+        rules = self.data["auto_share"]
+        self.data["auto_share"] = [v.lower() for v in rules
+                                   if isinstance(v, str) and v.lower() not in NETWORK_IDS] if isinstance(rules, list) else []
+        # Une ancienne entrée sans identifiant de modèle ne doit jamais lancer une connexion.
+        entries = self.data["auto_reconnect"]
+        if not isinstance(entries, list):
+            entries = []
+        self.data["auto_reconnect"] = [
+            e for e in entries if isinstance(e, dict)
+            and all(isinstance(e.get(k), str) and e[k] for k in ("host", "busid", "vidpid"))
+        ]
+        self.skipped_reconnects = len(entries) - len(self.data["auto_reconnect"])
         if not self.data["name"]:
             self.data["name"] = socket.gethostname()
 
@@ -61,8 +74,13 @@ class Config:
         return self.data[key]
 
     def __setitem__(self, key, value):
+        previous = self.data.get(key)
         self.data[key] = value
-        self.save()
+        try:
+            self.save()
+        except OSError:
+            self.data[key] = previous
+            raise
 
     # -- helpers -------------------------------------------------------- #
     def add_favorite(self, host: str):
@@ -75,9 +93,9 @@ class Config:
             self.data["favorites"].remove(host)
             self.save()
 
-    def remember(self, host: str, busid: str, desc: str):
+    def remember(self, host: str, busid: str, desc: str, vidpid: str):
         self.forget(host, busid, save=False)
-        self.data["auto_reconnect"].append({"host": host, "busid": busid, "desc": desc})
+        self.data["auto_reconnect"].append({"host": host, "busid": busid, "desc": desc, "vidpid": vidpid})
         self.save()
 
     def forget(self, host: str, busid: str, save: bool = True):
